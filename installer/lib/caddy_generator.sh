@@ -105,6 +105,16 @@ fi
 #     no session store, no counting of real visitors. "players_online" /
 #     the leaderboard etc. are cosmetic constants, the same for everyone,
 #     exactly like the rest of this file's decoy content.
+#
+# What changed (per the post-deploy HTTPS-block cleanup request): purely
+# textual reordering inside the HTTPS site block — `tls { ... }` now
+# comes FIRST, before `encode gzip` and `header { ... }`, matching the
+# requested canonical shape. Caddy applies directives in its own fixed
+# internal order regardless of source order (confirmed via `caddy adapt`
+# before AND after — identical JSON output either way), so this changes
+# nothing about what Caddy actually does; it only makes the generated
+# Caddyfile read top-to-bottom the way ops expects: certificate/protocol
+# config, then compression, then headers (HSTS included), then routes.
 # ============================================================================
 caddy_render_caddyfile() {
     local use_manual_ssl="${1:-false}"
@@ -165,9 +175,12 @@ http://{\$SELF_STEAL_DOMAIN} {
 }
 
 https://{\$SELF_STEAL_DOMAIN} {
+$tls_line
+
 	# Compression (gzip only) + headers to mirror the mainstream nginx profile.
 	# zstd Content-Encoding is rare on real sites; gzip matches the working nginx.
 	encode gzip
+
 	header {
 		-Server
 		X-Content-Type-Options "nosniff"
@@ -184,7 +197,6 @@ https://{\$SELF_STEAL_DOMAIN} {
 		# correlated back to one line in access.log below.
 		X-Request-Id {http.request.uuid}
 	}
-$tls_line
 
 	# --- Minimal demo JSON API, SPACE FRONTIER "cover" routes ---------
 	# Fixed, hand-written responses only — no backend process, no

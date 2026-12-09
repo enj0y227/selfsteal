@@ -31,6 +31,26 @@ http_block="$(printf '%s\n' "$auto_cf" | awk '/^http:\/\// {flag=1} /^https:\/\/
 assert_not_contains "$http_block" "Strict-Transport-Security" \
     "HTTP redirect block does NOT send HSTS"
 
+suite "caddy_render_caddyfile — HTTPS block has the requested canonical shape (tls -> encode -> header, HSTS inside header)"
+# Isolate just the real HTTPS site block (https://{$SELF_STEAL_DOMAIN} { ... })
+# from the rest of the Caddyfile, then check that tls/encode/header appear
+# in that exact relative order, and that HSTS specifically lives inside
+# the header{} block (not floating elsewhere, not duplicated).
+https_block="$(printf '%s\n' "$auto_cf" | awk '/^https:\/\// {flag=1} flag{print} /^:\{\$SELF_STEAL_PORT\}/{exit}')"
+tls_line_no=$(printf '%s\n' "$https_block" | grep -n '^	tls {' | head -1 | cut -d: -f1)
+encode_line_no=$(printf '%s\n' "$https_block" | grep -n '^	encode gzip' | head -1 | cut -d: -f1)
+header_line_no=$(printf '%s\n' "$https_block" | grep -n '^	header {' | head -1 | cut -d: -f1)
+hsts_line_no=$(printf '%s\n' "$https_block" | grep -n 'Strict-Transport-Security' | head -1 | cut -d: -f1)
+header_close_line_no=$(printf '%s\n' "$https_block" | awk '/^	header \{/{f=1;next} f&&/^	\}/{print NR; exit}')
+
+assert_success "tls{} is present in the HTTPS block" test -n "$tls_line_no"
+assert_success "encode gzip is present in the HTTPS block" test -n "$encode_line_no"
+assert_success "header{} is present in the HTTPS block" test -n "$header_line_no"
+assert_success "tls{} comes before encode gzip" test "$tls_line_no" -lt "$encode_line_no"
+assert_success "encode gzip comes before header{}" test "$encode_line_no" -lt "$header_line_no"
+assert_success "HSTS line falls between header{} and its closing brace (i.e. actually inside it)" \
+    bash -c "[ '$hsts_line_no' -gt '$header_line_no' ] && [ '$hsts_line_no' -lt '$header_close_line_no' ]"
+
 suite "caddy_render_caddyfile — manual SSL"
 manual_cf="$(caddy_render_caddyfile true false)"
 
