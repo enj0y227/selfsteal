@@ -25,6 +25,14 @@
       "path": "installer/templates/templates/chess-arena",
       "version": "1.0.0",
       "enabled": true
+    },
+    {
+      "id": "checkers-arena",
+      "name": "⛀ Checkers Arena - Браузерная игра",
+      "description": "Полноценная партия в русские шашки (обязательное взятие, бой назад, дамка летающая) с ИИ-соперником (несколько уровней сложности) и локальной статистикой (single-file, собственный движок, без сторонних библиотек)",
+      "path": "installer/templates/templates/checkers-arena",
+      "version": "1.0.0",
+      "enabled": true
     }
   ]
 }

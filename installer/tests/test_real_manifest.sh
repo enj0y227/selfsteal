@@ -3,9 +3,10 @@
 # installer/lib/template_loader.sh by default (installer/templates/manifest.json).
 # Unlike test_template_loader.sh / test_integration_local_repo.sh, this suite
 # does not use a fixture repo - it checks the actual content that end users
-# will fetch, specifically the ordering and shape added for BLOCKWORLD and
-# CHESS ARENA (space-frontier stays template #1, blockworld #2, chess-arena
-# #3, see installer/docs/COMPATIBILITY.md for why ids can't be numeric).
+# will fetch, specifically the ordering and shape added for BLOCKWORLD,
+# CHESS ARENA and CHECKERS ARENA (space-frontier stays template #1,
+# blockworld #2, chess-arena #3, checkers-arena #4, see
+# installer/docs/COMPATIBILITY.md for why ids can't be numeric).
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -28,43 +29,34 @@ fi
 assert_success "manifest.json is valid JSON" jq empty "$MANIFEST"
 
 template_count=$(jq '.templates | length' "$MANIFEST")
-assert_eq "$template_count" "3" "manifest lists exactly 3 templates"
+assert_eq "$template_count" "4" "manifest lists exactly 4 templates"
 
-id1=$(jq -r '.templates[0].id' "$MANIFEST")
-id2=$(jq -r '.templates[1].id' "$MANIFEST")
-id3=$(jq -r '.templates[2].id' "$MANIFEST")
-assert_eq "$id1" "space-frontier" "template #1 (index 0) is space-frontier"
-assert_eq "$id2" "blockworld" "template #2 (index 1) is blockworld"
-assert_eq "$id3" "chess-arena" "template #3 (index 2) is chess-arena"
+# Expected order is load-bearing (requirement: space-frontier #1, blockworld
+# #2, chess-arena #3, checkers-arena #4) - driven by an array so adding a
+# 5th template later only touches this one line, not N near-duplicate blocks.
+expected_ids=(space-frontier blockworld chess-arena checkers-arena)
+declare -A tpl_path
+for i in "${!expected_ids[@]}"; do
+    id_at_index=$(jq -r ".templates[$i].id" "$MANIFEST")
+    assert_eq "$id_at_index" "${expected_ids[$i]}" "template #$((i+1)) (index $i) is ${expected_ids[$i]}"
 
-enabled1=$(jq -r '.templates[0].enabled' "$MANIFEST")
-enabled2=$(jq -r '.templates[1].enabled' "$MANIFEST")
-enabled3=$(jq -r '.templates[2].enabled' "$MANIFEST")
-assert_eq "$enabled1" "true" "space-frontier is enabled"
-assert_eq "$enabled2" "true" "blockworld is enabled"
-assert_eq "$enabled3" "true" "chess-arena is enabled"
+    enabled_at_index=$(jq -r ".templates[$i].enabled" "$MANIFEST")
+    assert_eq "$enabled_at_index" "true" "${expected_ids[$i]} is enabled"
 
-# COMPATIBILITY.md: manifest ids must never be purely numeric (that space is
-# reserved for the legacy 1-11 selection) - re-check it here against the real
-# file, not just the fixtures, since this is the content actually served.
-for id in "$id1" "$id2" "$id3"; do
-    assert_failure "id '$id' is not purely numeric" bash -c "[[ '$id' =~ ^[0-9]+\$ ]]"
+    # COMPATIBILITY.md: manifest ids must never be purely numeric (that space
+    # is reserved for the legacy 1-11 selection) - re-check it here against
+    # the real file, not just the fixtures, since this is what's served.
+    assert_failure "id '${expected_ids[$i]}' is not purely numeric" bash -c "[[ '$id_at_index' =~ ^[0-9]+\$ ]]"
+
+    this_path=$(jq -r --arg id "${expected_ids[$i]}" '.templates[] | select(.id==$id) | .path' "$MANIFEST")
+    tpl_path["${expected_ids[$i]}"]="$this_path"
+    assert_dir_exists "$ROOT_DIR/$this_path" "${expected_ids[$i]} path resolves to an existing directory"
+    assert_file_exists "$ROOT_DIR/$this_path/index.html" "${expected_ids[$i]}/index.html exists"
+    assert_failure "path for '${expected_ids[$i]}' does not contain '..'" bash -c "[[ '$this_path' == *..* ]]"
 done
-
-path1=$(jq -r '.templates[0].path' "$MANIFEST")
-path2=$(jq -r '.templates[1].path' "$MANIFEST")
-path3=$(jq -r '.templates[2].path' "$MANIFEST")
-assert_dir_exists "$ROOT_DIR/$path1" "space-frontier path resolves to an existing directory"
-assert_dir_exists "$ROOT_DIR/$path2" "blockworld path resolves to an existing directory"
-assert_dir_exists "$ROOT_DIR/$path3" "chess-arena path resolves to an existing directory"
-assert_file_exists "$ROOT_DIR/$path1/index.html" "space-frontier/index.html exists"
-assert_file_exists "$ROOT_DIR/$path2/index.html" "blockworld/index.html exists"
-assert_file_exists "$ROOT_DIR/$path3/index.html" "chess-arena/index.html exists"
-
-for id in "$id1" "$id2" "$id3"; do
-    this_path=$(jq -r --arg id "$id" '.templates[] | select(.id==$id) | .path' "$MANIFEST")
-    assert_failure "path for '$id' does not contain '..'" bash -c "[[ '$this_path' == *..* ]]"
-done
+path2="${tpl_path[blockworld]}"
+path3="${tpl_path[chess-arena]}"
+path4="${tpl_path[checkers-arena]}"
 
 suite "blockworld — third-party attribution and branding"
 
@@ -122,6 +114,35 @@ assert_success "Online/Tournaments/Leaderboard/News are marked TEST DATA (severa
 # Core FIDE-rule mechanics must be implemented in the engine, not stubbed.
 for fn in "castleK" "castleQ" "'ep'" "promotion" "checkmate" "stalemate" "threefold repetition" "fifty-move rule"; do
     assert_success "chess-arena/index.html engine references '$fn'" grep -qF "$fn" "$CHESS_DIR/index.html"
+done
+
+suite "checkers-arena — self-contained, own engine (Russian draughts), demo sections"
+
+CHECKERS_DIR="$ROOT_DIR/$path4"
+assert_success "checkers-arena/index.html has its own CHECKERS ARENA title" \
+    grep -q "<title>CHECKERS ARENA" "$CHECKERS_DIR/index.html"
+
+# Single self-contained file, no build step, no backend, no CDN/network
+# dependency at all - same "static, zero-dependency" bar as chess-arena.
+assert_failure "checkers-arena/index.html has no external <script src=...> (no CDN dependency)" \
+    grep -qE '<script[^>]+src=' "$CHECKERS_DIR/index.html"
+assert_failure "checkers-arena/index.html has no absolute '/'-rooted src= or href=" \
+    grep -qE '(src|href)="/[^/]' "$CHECKERS_DIR/index.html"
+assert_failure "checkers-arena has no package.json / node_modules (static site, no Node backend)" \
+    bash -c "[ -f '$CHECKERS_DIR/package.json' ] || [ -d '$CHECKERS_DIR/node_modules' ]"
+
+for section in "view-online" "view-tournaments" "view-leaderboard" "view-news" "view-settings" "view-profile"; do
+    assert_success "checkers-arena/index.html has a '$section' section" grep -q "id=\"$section\"" "$CHECKERS_DIR/index.html"
+done
+checkers_badges=$(grep -o 'badge-demo' "$CHECKERS_DIR/index.html" | wc -l | tr -d ' ')
+assert_success "Online/Tournaments/Leaderboard/News are marked DEMO DATA (several badges present)" \
+    bash -c '[ "$1" -ge 4 ]' _ "$checkers_badges"
+
+# Core Russian-draughts-specific rule mechanics must be implemented in the
+# engine, not stubbed - mandatory capture, back-capture, flying kings,
+# multi-jump continuation, promotion, and the (non-chess) "no moves = loss".
+for fn in "mandatory capture" "captureOptionsFor" "expandCaptureSequences" "hasFurtherCapture" "no legal moves" "no pieces left" "threefold repetition"; do
+    assert_success "checkers-arena/index.html engine references '$fn'" grep -qF "$fn" "$CHECKERS_DIR/index.html"
 done
 
 tests_summary_and_exit

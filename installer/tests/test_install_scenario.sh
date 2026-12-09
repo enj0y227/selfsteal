@@ -59,9 +59,9 @@ trap cleanup EXIT
 # --- Build a real git repo standing in for github.com/enj0y227/selfsteal,
 #     from THIS project's own current tree: selfsteal.sh + installer/,
 #     manifest included, exactly as it is right now (space-frontier,
-#     blockworld, chess-arena, in that order — whatever it is, this test
-#     follows it rather than hardcoding a duplicate copy that could drift
-#     out of sync). ---------
+#     blockworld, chess-arena, checkers-arena, in that order — whatever it
+#     is, this test follows it rather than hardcoding a duplicate copy that
+#     could drift out of sync). ---------
 REPO_DIR="$WORK_ROOT/repo"
 mkdir -p "$REPO_DIR"
 cp "$ROOT_DIR/selfsteal.sh" "$REPO_DIR/selfsteal.sh"
@@ -131,7 +131,7 @@ assert_contains "$bootstrap_out" "AFTER_TEMPLATE_LOADER_AVAILABLE=true" \
 assert_contains "$bootstrap_out" "AFTER_CADDY_GENERATOR_AVAILABLE=true" \
     "...and the Caddy generator too"
 
-suite "Scenario: end-to-end — first install picks a manifest template (space-frontier, blockworld or chess-arena) and downloads it cleanly (requirements #2-#6)"
+suite "Scenario: end-to-end — first install picks a manifest template (space-frontier, blockworld, chess-arena or checkers-arena) and downloads it cleanly (requirements #2-#6)"
 HTML_DIR_TEST="$WORK_ROOT/html"
 mkdir -p "$HTML_DIR_TEST"
 e2e_out=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
@@ -161,17 +161,20 @@ e2e_out=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
     echo "DOWNLOAD_EXIT=$?"
 ' 2>&1)
 
+# Expected file count per template id, driven by an array so a 5th template
+# later only needs one new entry here, not a new or-chain everywhere below.
+declare -A EXPECTED_FILE_COUNT=([space-frontier]=3 [blockworld]=2 [chess-arena]=1 [checkers-arena]=1)
+_is_known_template_id(){ local id="$1"; [ -n "${EXPECTED_FILE_COUNT[$id]+set}" ]; }
+
 e2e_selected="$(grep -o 'SELECTED_ID=.*' <<< "$e2e_out" | head -1 | cut -d= -f2)"
-assert_success "the first-install random pick is a real manifest id (space-frontier, blockworld or chess-arena), not a legacy numeric id like Convertit" \
-    bash -c '[ "$1" = "space-frontier" ] || [ "$1" = "blockworld" ] || [ "$1" = "chess-arena" ]' _ "$e2e_selected"
+assert_success "the first-install random pick is a real manifest id (space-frontier, blockworld, chess-arena or checkers-arena), not a legacy numeric id like Convertit" \
+    _is_known_template_id "$e2e_selected"
 assert_contains "$e2e_out" "DOWNLOAD_EXIT=0" "download_selected_template succeeds for the picked template"
 
 file_count="$(find "$HTML_DIR_TEST" -type f | wc -l | tr -d ' ')"
-expected_file_count=3
-[ "$e2e_selected" = "blockworld" ] && expected_file_count=2
-[ "$e2e_selected" = "chess-arena" ] && expected_file_count=1
+expected_file_count="${EXPECTED_FILE_COUNT[$e2e_selected]:-3}"
 assert_eq "$file_count" "$expected_file_count" \
-    "the right number of files was installed for whichever template was picked (space-frontier: index.html + 2 assets; blockworld: index.html + THIRD_PARTY.md; chess-arena: index.html only) — no 'mkdir: No such file or directory' partial failure"
+    "the right number of files was installed for whichever template was picked (space-frontier: index.html + 2 assets; blockworld: index.html + THIRD_PARTY.md; chess-arena/checkers-arena: index.html only) — no 'mkdir: No such file or directory' partial failure"
 assert_file_exists "$HTML_DIR_TEST/index.html" "index.html landed in HTML_DIR"
 assert_not_contains "$(cat "$HTML_DIR_TEST/index.html" 2>/dev/null)" "Service Ready" \
     "no fallback/placeholder page (create_fallback_html's marker text) was installed in place of the real template"
@@ -260,10 +263,10 @@ repeat_out=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
 ' 2>&1)
 run1_id="$(grep -o 'RUN1_ID=.*' <<< "$repeat_out" | head -1 | cut -d= -f2)"
 run2_id="$(grep -o 'RUN2_ID=.*' <<< "$repeat_out" | head -1 | cut -d= -f2)"
-assert_success "first run of a repeated install picks a real manifest template (space-frontier, blockworld or chess-arena)" \
-    bash -c '[ "$1" = "space-frontier" ] || [ "$1" = "blockworld" ] || [ "$1" = "chess-arena" ]' _ "$run1_id"
+assert_success "first run of a repeated install picks a real manifest template (space-frontier, blockworld, chess-arena or checkers-arena)" \
+    _is_known_template_id "$run1_id"
 assert_success "second (repeated) run also picks a real manifest template — no legacy drift on re-run" \
-    bash -c '[ "$1" = "space-frontier" ] || [ "$1" = "blockworld" ] || [ "$1" = "chess-arena" ]' _ "$run2_id"
+    _is_known_template_id "$run2_id"
 assert_not_contains "$repeat_out" "RUN1_ID=1" "run 1 is never legacy id '1' (10gag)"
 assert_not_contains "$repeat_out" "RUN2_ID=3" "run 2 is never legacy id '3' (Convertit)"
 
@@ -304,7 +307,7 @@ assert_not_contains "$r_menu_out" "Встроенные шаблоны" "the men
 assert_contains "$r_menu_out" "LEGACY_DOWNLOAD_CALLED=false" \
     "picking 'r' (Random Template) from the real interactive menu never calls the legacy download_template()"
 r_menu_file_count="$(find "$TMPL_HTML_DIR" -type f 2>/dev/null | wc -l | tr -d ' ')"
-assert_success "'r' installed a real template's full file set through the actual menu, not a placeholder (1 file for chess-arena, 2 for blockworld, 3 for space-frontier)" \
+assert_success "'r' installed a real template's full file set through the actual menu, not a placeholder (1 file for chess-arena/checkers-arena, 2 for blockworld, 3 for space-frontier)" \
     bash -c '[ "$1" = "1" ] || [ "$1" = "2" ] || [ "$1" = "3" ]' _ "$r_menu_file_count"
 assert_file_exists "$TMPL_HTML_DIR/index.html" "index.html landed via the real 'r' menu flow"
 
@@ -428,6 +431,46 @@ num_menu_file_count3="$(find "$TMPL_HTML_DIR_NUM3" -type f 2>/dev/null | wc -l |
 assert_eq "$num_menu_file_count3" "1" \
     "typing '3' installed the real chess-arena build (single self-contained index.html) via its display number"
 assert_file_exists "$TMPL_HTML_DIR_NUM3/index.html" "index.html landed via the real '3' menu flow"
+
+suite "Scenario: template_command's interactive menu — typing '4' selects and installs CHECKERS ARENA (display numbering)"
+TMPL_APP_DIR_NUM4="$WORK_ROOT/app-tmpl-num4"
+TMPL_HTML_DIR_NUM4="$TMPL_APP_DIR_NUM4/html"
+mkdir -p "$TMPL_HTML_DIR_NUM4"
+num_menu_out4=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
+    TEMPLATES_GIT_URL="$REPO_DIR" \
+    TEMPLATES_RAW_BASE_URL="$(_to_file_url "$REPO_DIR")" \
+    TEMPLATES_CACHE_DIR="$WORK_ROOT/tpl-cache-nummenu4" \
+    bash -c '
+    set -- help
+    source "'"$BARE_SCRIPT"'" >/dev/null 2>&1
+    set +e
+    check_running_as_root() { return 0; }
+    docker() {
+        case "$1" in
+            --version) return 0 ;;
+            compose) return 0 ;;
+        esac
+        return 0
+    }
+    APP_DIR="'"$TMPL_APP_DIR_NUM4"'"
+    HTML_DIR="'"$TMPL_HTML_DIR_NUM4"'"
+    WEB_SERVER="caddy"
+    RANDOMIZE_TEMPLATE=false
+    LEGACY_DOWNLOAD_CALLED=false
+    download_template() { LEGACY_DOWNLOAD_CALLED=true; return 1; }
+    printf "4\n\n0\n" | template_command
+    echo "LEGACY_DOWNLOAD_CALLED=$LEGACY_DOWNLOAD_CALLED"
+' 2>&1)
+assert_contains "$num_menu_out4" "4)" \
+    "the menu prints checkers-arena (manifest entry #4) as display number '4)', not its real id — proves numbering is generated dynamically from the manifest, not hardcoded"
+assert_not_contains "$num_menu_out4" "checkers-arena)" \
+    "...and it does NOT print the raw manifest id as the menu key"
+assert_contains "$num_menu_out4" "LEGACY_DOWNLOAD_CALLED=false" \
+    "typing '4' never reaches the legacy download_template()"
+num_menu_file_count4="$(find "$TMPL_HTML_DIR_NUM4" -type f 2>/dev/null | wc -l | tr -d ' ')"
+assert_eq "$num_menu_file_count4" "1" \
+    "typing '4' installed the real checkers-arena build (single self-contained index.html) via its display number"
+assert_file_exists "$TMPL_HTML_DIR_NUM4/index.html" "index.html landed via the real '4' menu flow"
 
 suite "Scenario: template_command's interactive menu — a legacy numeric id (e.g. '5') is no longer a valid menu choice (requirement #2)"
 TMPL_APP_DIR2="$WORK_ROOT/app-tmpl-legacy"
