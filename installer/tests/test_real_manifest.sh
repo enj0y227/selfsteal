@@ -4,10 +4,10 @@
 # Unlike test_template_loader.sh / test_integration_local_repo.sh, this suite
 # does not use a fixture repo - it checks the actual content that end users
 # will fetch, specifically the ordering and shape added for BLOCKWORLD,
-# CHESS ARENA, CHECKERS ARENA, SLITHER ARENA and NEON RACING (space-frontier
-# stays template #1, blockworld #2, chess-arena #3, checkers-arena #4,
-# slither-arena #5, neon-racing #6, see installer/docs/COMPATIBILITY.md for
-# why ids can't be numeric).
+# CHESS ARENA, CHECKERS ARENA, SLITHER ARENA, NEON RACING and TOWER DEFENSE
+# (space-frontier stays template #1, blockworld #2, chess-arena #3,
+# checkers-arena #4, slither-arena #5, neon-racing #6, tower-defense #7, see
+# installer/docs/COMPATIBILITY.md for why ids can't be numeric).
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -30,13 +30,13 @@ fi
 assert_success "manifest.json is valid JSON" jq empty "$MANIFEST"
 
 template_count=$(jq '.templates | length' "$MANIFEST")
-assert_eq "$template_count" "6" "manifest lists exactly 6 templates"
+assert_eq "$template_count" "7" "manifest lists exactly 7 templates"
 
 # Expected order is load-bearing (requirement: space-frontier #1, blockworld
-# #2, chess-arena #3, checkers-arena #4, slither-arena #5, neon-racing #6) -
-# driven by an array so adding a 7th template later only touches this one
-# line, not N near-duplicate blocks.
-expected_ids=(space-frontier blockworld chess-arena checkers-arena slither-arena neon-racing)
+# #2, chess-arena #3, checkers-arena #4, slither-arena #5, neon-racing #6,
+# tower-defense #7) - driven by an array so adding an 8th template later only
+# touches this one line, not N near-duplicate blocks.
+expected_ids=(space-frontier blockworld chess-arena checkers-arena slither-arena neon-racing tower-defense)
 declare -A tpl_path
 for i in "${!expected_ids[@]}"; do
     id_at_index=$(jq -r ".templates[$i].id" "$MANIFEST")
@@ -61,6 +61,7 @@ path3="${tpl_path[chess-arena]}"
 path4="${tpl_path[checkers-arena]}"
 path5="${tpl_path[slither-arena]}"
 path6="${tpl_path[neon-racing]}"
+path7="${tpl_path[tower-defense]}"
 
 suite "blockworld — third-party attribution and branding"
 
@@ -215,6 +216,49 @@ assert_success "neon-racing ships at least 8 cars" bash -c '[ "$1" -ge 8 ]' _ "$
 # Core physics/AI/economy mechanics must be implemented, not stubbed.
 for fn in "updateCarPhysics" "resolveTrackBoundary" "resolveCarCollision" "updateLapProgress" "aiDriveInput" "nearestTrackIndex" "DRIFT_SLIP_THRESHOLD" "saveGhost" "updateDriftScoring"; do
     assert_success "neon-racing/index.html engine references '$fn'" grep -qF "$fn" "$NEON_DIR/index.html"
+done
+
+suite "tower-defense — self-contained, own simulation engine, 3 maps, demo sections"
+
+TD_DIR="$ROOT_DIR/$path7"
+assert_success "tower-defense/index.html has its own TOWER DEFENSE title" \
+    grep -q "<title>TOWER DEFENSE" "$TD_DIR/index.html"
+
+assert_failure "tower-defense/index.html has no external <script src=...> (no CDN dependency)" \
+    grep -qE '<script[^>]+src=' "$TD_DIR/index.html"
+assert_failure "tower-defense/index.html has no absolute '/'-rooted src= or href=" \
+    grep -qE '(src|href)="/[^/]' "$TD_DIR/index.html"
+assert_failure "tower-defense has no package.json / node_modules (static site, no Node backend)" \
+    bash -c "[ -f '$TD_DIR/package.json' ] || [ -d '$TD_DIR/node_modules' ]"
+
+for section in "view-home" "view-leaderboard" "view-statistics" "view-news" "view-settings" "view-profile"; do
+    assert_success "tower-defense/index.html has a '$section' section" grep -q "id=\"$section\"" "$TD_DIR/index.html"
+done
+td_badges=$(grep -o 'badge-demo' "$TD_DIR/index.html" | wc -l | tr -d ' ')
+assert_success "Leaderboard/News are marked DEMO DATA (several badges present)" \
+    bash -c '[ "$1" -ge 2 ]' _ "$td_badges"
+
+# At least 4 tower types (each with 3 upgrade levels) and 5 enemy types, 3
+# maps and 20 hand-authored waves, as required.
+for tower in "laser" "missile" "tesla" "plasma"; do
+    assert_success "tower-defense has tower type '$tower'" grep -qF "$tower:" "$TD_DIR/index.html"
+done
+for enemy in "scout:" "grunt:" "tank:" "swarm:" "boss:"; do
+    assert_success "tower-defense has enemy type '$enemy'" grep -qF "$enemy" "$TD_DIR/index.html"
+done
+for map in "NEON CITY" "DESERT OUTPOST" "FROZEN FRONTIER"; do
+    assert_success "tower-defense has map '$map'" grep -qF "$map" "$TD_DIR/index.html"
+done
+assert_success "tower-defense ships 20 hand-authored waves" grep -qF "const HAND_WAVES" "$TD_DIR/index.html"
+hand_wave_count=$(grep -oE "waveEnemyList\(" "$TD_DIR/index.html" | wc -l | tr -d ' ')
+assert_success "tower-defense HAND_WAVES has at least 20 entries" bash -c '[ "$1" -ge 20 ]' _ "$hand_wave_count"
+
+# Core strategy mechanics must be implemented in the engine, not stubbed -
+# targeting/firing, splash damage, chain lightning, armor, upgrades/sell,
+# wave progression and an endless procedural-scaling mode, not just a tower
+# showcase.
+for fn in "pickTarget" "fireTower" "applyImpact" "enemyDamage" "upgradeTower" "sellTower" "startWave" "getWaveSpec" "gridQueryCircle" "resetGame"; do
+    assert_success "tower-defense/index.html engine references '$fn'" grep -qF "$fn" "$TD_DIR/index.html"
 done
 
 tests_summary_and_exit

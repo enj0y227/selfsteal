@@ -49,6 +49,14 @@
       "path": "installer/templates/templates/neon-racing",
       "version": "1.0.0",
       "enabled": true
+    },
+    {
+      "id": "tower-defense",
+      "name": "🗼 Tower Defense - Браузерная игра",
+      "description": "Полноценная стратегия с видом сверху: 4 типа башен (3 уровня улучшений у каждой) против 5 типов противников на 3 уникальных картах, 20 подготовленных волн и бесконечный режим с процедурным масштабированием сложности (single-file, Canvas 2D, собственный движок без сторонних библиотек)",
+      "path": "installer/templates/templates/tower-defense",
+      "version": "1.0.0",
+      "enabled": true
     }
   ]
 }
