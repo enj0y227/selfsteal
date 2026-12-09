@@ -3550,10 +3550,12 @@ _ensure_installer_libs_available() {
     staging="$(mktemp -d /tmp/selfsteal-installer-bootstrap-XXXXXX)" || return 1
 
     if ! _update_fetch_installer "$update_base_url" "$staging"; then
+        log_warning "Could not download installer/ from $update_base_url for this run (network/DNS to that host, or the repo doesn't serve it at that path)."
         rm -rf "$staging"
         return 1
     fi
     if ! _update_verify_installer_dir "$staging"; then
+        log_warning "Downloaded installer/ from $update_base_url failed integrity checks (corrupt/incompatible file) — not using it."
         rm -rf "$staging"
         return 1
     fi
@@ -3980,9 +3982,12 @@ install_command() {
     local installed_template=""
 
     # Check if template was specified via --template flag. A value is
-    # either a legacy numeric id (built-in registry) or, if the manifest
-    # subsystem is configured and reachable, a manifest template id — the
-    # two id spaces can never collide (installer/docs/COMPATIBILITY.md).
+    # either a legacy numeric id (built-in registry — still honoured when
+    # EXPLICITLY requested on the command line, but no longer offered by
+    # anything a user picks interactively) or, if the manifest subsystem
+    # is configured and reachable, a manifest template id — the two id
+    # spaces can never collide (installer/docs/COMPATIBILITY.md).
+    local template_selection_ok=true
     if [ -n "$FORCE_TEMPLATE" ]; then
         if [[ "$FORCE_TEMPLATE" =~ ^[1-9]$|^1[01]$ ]]; then
             selected_template="$FORCE_TEMPLATE"
@@ -3994,19 +3999,32 @@ install_command() {
             selected_name="$(tpl_meta "$TEMPLATES_MANIFEST_FILE" "$FORCE_TEMPLATE" name)"
             log_info "Using specified manifest template: $selected_name"
         else
-            log_warning "Invalid or unresolvable template ('$FORCE_TEMPLATE'), picking a random template instead"
-            resolve_random_template_choice
+            log_warning "Invalid or unresolvable template ('$FORCE_TEMPLATE') — falling back to a random pick from the manifest catalog"
+            if ! resolve_random_template_choice; then
+                _templates_report_unavailable
+                template_selection_ok=false
+            fi
         fi
     else
-        # Select random template — manifest-first, legacy fallback (see
-        # resolve_random_template_choice above).
-        resolve_random_template_choice
-        echo -e "${CYAN}🎲 Selected template: ${selected_name}${NC}"
+        # Select random template — manifest ONLY. Per explicit
+        # instruction, an unreachable/misconfigured/empty manifest is a
+        # hard stop here (no attempt to download/install a legacy
+        # template like 10gag/Convertit) — see pick_random_template()'s
+        # own comment and _templates_report_unavailable.
+        if resolve_random_template_choice; then
+            echo -e "${CYAN}🎲 Selected template: ${selected_name}${NC}"
+        else
+            _templates_report_unavailable
+            template_selection_ok=false
+        fi
     fi
     echo
 
     local template_download_ok=true
-    if download_selected_template "$selected_template"; then
+    if [ "$template_selection_ok" != true ]; then
+        template_download_ok=false
+        installed_template="NONE — template catalog (manifest) unavailable, see diagnostics above"
+    elif download_selected_template "$selected_template"; then
         log_success "Template installed successfully"
         installed_template="$selected_name template"
     else
@@ -4861,11 +4879,44 @@ EOF
 TEMPLATES_MANIFEST_FILE=""
 _TEMPLATES_READY_CHECKED=false
 _TEMPLATES_READY_RESULT=1
+_TEMPLATES_SELF_HEAL_TRIED=false
 
-# templates_manifest_configured — true if the operator pointed the loader
-# at *something* (a real repo, or the advanced test overrides). Does not
-# touch the network.
+# _templates_self_heal_libs_once — the manifest subsystem now has exactly
+# ONE central chokepoint (templates_manifest_configured, below) that every
+# caller (install_command, template_command, pick_random_template via
+# fetch_templates_manifest, ...) goes through. If the library wasn't found
+# next to THIS invocation at script startup (a bare single-file run, or
+# one where syncing installer/ alongside an already-installed copy
+# previously failed/never ran — the exact bug this closes), make ONE
+# best-effort attempt here to fetch it for this run too, instead of
+# requiring every caller to remember to call _ensure_installer_libs_available
+# itself. Memoized so this never retries more than once per invocation.
+_templates_self_heal_libs_once() {
+    [ "$TEMPLATE_LOADER_AVAILABLE" = true ] && return 0
+    [ "$_TEMPLATES_SELF_HEAL_TRIED" = true ] && return 1
+    # Test-only escape hatch (same dependency-injection-via-env-var
+    # pattern as SELFSTEAL_INSTALL_TARGET) so a test can simulate "the
+    # library genuinely isn't available" without this self-heal quietly
+    # fetching a real one over the network and undoing the simulation.
+    # Unset in production, so the default behaviour is unchanged.
+    if [ "${SELFSTEAL_DISABLE_LIBS_SELF_HEAL:-false}" = true ]; then
+        _TEMPLATES_SELF_HEAL_TRIED=true
+        return 1
+    fi
+    _TEMPLATES_SELF_HEAL_TRIED=true
+    _ensure_installer_libs_available >/dev/null 2>&1
+}
+
+# templates_manifest_configured — true only if BOTH (a) the loader library
+# itself actually loaded (after one self-heal attempt, see above) and (b)
+# the operator pointed it at something (TEMPLATES_REPO defaults to
+# enj0y227/selfsteal, so this is normally already true). Distinguishing
+# these two is the point: "manifest не настроен" used to fire identically
+# for "nothing configured" AND "the library never loaded", which hid the
+# real cause on a VPS where installer/lib/ was missing/stale. See
+# _templates_report_unavailable for a diagnosis that tells them apart.
 templates_manifest_configured() {
+    _templates_self_heal_libs_once
     [ "$TEMPLATE_LOADER_AVAILABLE" = true ] || return 1
     [ -n "$TEMPLATES_REPO" ] || [ -n "$TEMPLATES_GIT_URL" ]
 }
@@ -4893,33 +4944,47 @@ templates_manifest_ready() {
     return "$_TEMPLATES_READY_RESULT"
 }
 
+# _templates_report_unavailable — prints EXACTLY why the manifest-driven
+# template catalog isn't usable right now: which specific check failed,
+# plus every relevant config value, instead of one vague "not configured"
+# line. Callers (install_command, template_command) use this to STOP
+# template selection outright per the no-silent-legacy-fallback
+# requirement — this function never suggests falling back to the legacy
+# 1-11 registry, because that registry is no longer offered anywhere a
+# user can reach without an explicit --template <N>.
+_templates_report_unavailable() {
+    log_error "Каталог шаблонов (manifest) недоступен — выбор/установка шаблона остановлена."
+    echo -e "${GRAY}   Диагностика:${NC}"
+    if [ "$TEMPLATE_LOADER_AVAILABLE" != true ]; then
+        echo -e "${GRAY}   • installer/lib/template_loader.sh: НЕ загружен (искали рядом со скриптом: $TEMPLATE_LOADER_LIB; затем пробовали скачать для этого запуска — не вышло, см. предупреждения выше)${NC}"
+    else
+        echo -e "${GRAY}   • installer/lib/template_loader.sh: загружен, версия API совпадает${NC}"
+    fi
+    echo -e "${GRAY}   • TEMPLATES_REPO:       ${TEMPLATES_REPO:-<пусто>}${NC}"
+    echo -e "${GRAY}   • TEMPLATES_GIT_URL:    ${TEMPLATES_GIT_URL:-<пусто, используется https://github.com/<TEMPLATES_REPO>.git>}${NC}"
+    echo -e "${GRAY}   • TEMPLATES_REPO_REF:   ${TEMPLATES_REPO_REF:-<пусто>}${NC}"
+    echo -e "${GRAY}   • TEMPLATES_RAW_BASE_URL: ${TEMPLATES_RAW_BASE_URL:-<пусто, используется https://raw.githubusercontent.com/$TEMPLATES_REPO/$TEMPLATES_REPO_REF>}${NC}"
+    echo -e "${GRAY}   • UPDATE_URL:           ${UPDATE_URL:-<пусто>}${NC}"
+    echo -e "${GRAY}   • Manifest URL (эффективный): ${TEMPLATES_RAW_BASE_URL:-https://raw.githubusercontent.com/$TEMPLATES_REPO/$TEMPLATES_REPO_REF}/$TEMPLATES_MANIFEST_PATH${NC}"
+    echo -e "${YELLOW}   Проверьте с этого сервера: curl -fsSL '${TEMPLATES_RAW_BASE_URL:-https://raw.githubusercontent.com/$TEMPLATES_REPO/$TEMPLATES_REPO_REF}/$TEMPLATES_MANIFEST_PATH'${NC}"
+    echo -e "${YELLOW}   и повторите попытку (например, '$APP_NAME update' если проблема в версии installer/).${NC}"
+}
+
 # fetch_templates_manifest — ensures a validated manifest is cached and
 # sets TEMPLATES_MANIFEST_FILE. Prints a clear, specific reason on failure
-# (requirement: understandable catalogue-loading error messages) and lets
-# every caller fall back to the legacy registry rather than aborting.
-_TEMPLATES_NOT_CONFIGURED_WARNED=false
-
+# via _templates_report_unavailable — callers are expected to STOP, not
+# silently fall back to the legacy registry (see that function's comment).
 fetch_templates_manifest() {
     if [ -n "$TEMPLATES_MANIFEST_FILE" ] && [ "$TEMPLATES_FORCE_REFRESH" != true ]; then
         return 0
     fi
 
     if ! templates_manifest_configured; then
-        # Shown once per run, not on every menu redraw — show_template_options
-        # calls this every time it's drawn (e.g. each loop of the template
-        # command's menu), and this is the expected/default state until a
-        # real repo is configured, not an error worth repeating.
-        if [ "$_TEMPLATES_NOT_CONFIGURED_WARNED" != true ]; then
-            log_warning "Каталог шаблонов (manifest) не настроен — используется встроенный список шаблонов (1-11)."
-            log_warning "Настройка: --templates-repo <owner/repo> или переменные TEMPLATES_REPO/TEMPLATES_GIT_URL."
-            _TEMPLATES_NOT_CONFIGURED_WARNED=true
-        fi
         return 1
     fi
 
     if ! templates_manifest_ready; then
         log_error "Не удалось подготовить подсистему шаблонов (jq недоступен и не установлен автоматически)."
-        log_error "Используется встроенный список шаблонов (1-11)."
         return 1
     fi
 
@@ -4930,7 +4995,6 @@ fetch_templates_manifest() {
     if ! manifest_file=$(tpl_fetch_manifest $force_flag); then
         log_error "Каталог шаблонов недоступен: не удалось получить manifest.json из репозитория"
         log_error "(${TEMPLATES_REPO:-$TEMPLATES_GIT_URL}, ветка/ref: $TEMPLATES_REPO_REF) и локального кэша нет."
-        log_error "Проверьте сеть/URL репозитория или используйте встроенный список шаблонов (1-11)."
         return 1
     fi
 
@@ -4963,37 +5027,37 @@ download_selected_template() {
 }
 
 # Function to show template options (dynamically generated from registry)
+# show_template_options — manifest-ONLY listing. The legacy 1-11
+# built-in registry is deliberately no longer shown here (per explicit
+# instruction: "они нам больше не нужны" — new templates are added via
+# the manifest from now on). template_command() already hard-stops
+# before ever calling this if the manifest isn't reachable, so by the
+# time this runs, fetch_templates_manifest succeeding is the expected
+# case — but it's checked again here too, defensively, rather than
+# assumed.
 show_template_options() {
     echo -e "${WHITE}🎨 Website Template Options${NC}"
     echo -e "${GRAY}$(printf '─%.0s' $(seq 1 35))${NC}"
     echo
-    echo -e "${WHITE}Встроенные шаблоны:${NC}"
 
-    # Dynamically list templates from registry
-    for i in $(seq 1 11); do
-        local name="${TEMPLATE_NAMES[$i]:-}"
-        if [ -n "$name" ]; then
-            printf "   ${WHITE}%-3s${NC} ${CYAN}%s${NC}\n" "$i)" "$name"
-        fi
-    done
-
-    # Dynamically list templates from the manifest-driven repo, if one is
-    # configured and reachable. Falls back silently (with the warning
-    # already logged by fetch_templates_manifest) otherwise — the built-in
-    # list above is always shown regardless.
-    if fetch_templates_manifest; then
-        local manifest_rows
-        manifest_rows="$(tpl_list "$TEMPLATES_MANIFEST_FILE" 2>/dev/null || true)"
-        if [ -n "$manifest_rows" ]; then
-            echo
-            echo -e "${WHITE}Шаблоны из каталога ($TEMPLATES_REPO):${NC}"
-            local tpl_id tpl_name tpl_desc
-            while IFS=$'\t' read -r tpl_id tpl_name tpl_desc; do
-                [ -n "$tpl_id" ] || continue
-                printf "   ${WHITE}%-22s${NC} ${CYAN}%s${NC} ${GRAY}- %s${NC}\n" "$tpl_id)" "$tpl_name" "$tpl_desc"
-            done <<< "$manifest_rows"
-        fi
+    if ! fetch_templates_manifest; then
+        _templates_report_unavailable
+        return 1
     fi
+
+    local manifest_rows
+    manifest_rows="$(tpl_list "$TEMPLATES_MANIFEST_FILE" 2>/dev/null || true)"
+    if [ -z "$manifest_rows" ]; then
+        log_error "Манифест получен, но в нём нет ни одного включённого (enabled) шаблона."
+        return 1
+    fi
+
+    echo -e "${WHITE}Шаблоны из каталога ($TEMPLATES_REPO):${NC}"
+    local tpl_id tpl_name tpl_desc
+    while IFS=$'\t' read -r tpl_id tpl_name tpl_desc; do
+        [ -n "$tpl_id" ] || continue
+        printf "   ${WHITE}%-22s${NC} ${CYAN}%s${NC} ${GRAY}- %s${NC}\n" "$tpl_id)" "$tpl_name" "$tpl_desc"
+    done <<< "$manifest_rows"
 
     echo
     echo -e "   ${WHITE}v)${NC} ${GRAY}📄 View Current Template${NC}"
@@ -5002,6 +5066,7 @@ show_template_options() {
     echo
     echo -e "   ${GRAY}0)${NC} ${GRAY}⬅️  Cancel${NC}"
     echo
+    return 0
 }
 
 # template_display_name <id> — resolves a display name across both the
@@ -5017,75 +5082,70 @@ template_display_name() {
 }
 
 # ============================================================
-# pick_random_template — ACTIVATED for install_command's default
-# (no-`--template`) path and its invalid/unresolvable-`--template`
-# fallback — see resolve_random_template_choice() below and
-# installer/docs/COMPATIBILITY.md §"Random template selection" for the
-# full design rationale and activation history. The interactive `r)` menu
-# case in template_command deliberately still uses ONLY the legacy
-# $((RANDOM % 11 + 1)) registry pick — see the comment on that case for
-# why (unrelated to this function's activation).
+# pick_random_template — MANIFEST-ONLY random pick, used by BOTH
+# install_command's default/invalid-`--template` path (via
+# resolve_random_template_choice below) AND template_command's `r)` menu
+# case. The legacy 1-11 registry is no longer offered anywhere a user can
+# reach without an explicit --template <N> on the command line — per
+# explicit instruction, an unreachable/misconfigured/empty manifest is a
+# hard failure here (prints nothing, returns 1), never a silent switch to
+# a legacy id. Callers are expected to stop template selection and show
+# _templates_report_unavailable, not retry with something else.
 #
-# What it does: prefers a random ENABLED id from the configured manifest
-# if (and only if) the manifest is configured, reachable, and has at
-# least one enabled entry; falls back to the legacy registry otherwise —
-# so an unreachable/misconfigured repo degrades to exactly the pre-
-# manifest behaviour rather than failing. It deliberately does NOT
-# download/verify the pick itself — that stays the caller's job via
-# download_selected_template(), which already refuses to install anything
-# that doesn't pass tpl_download's validation, and (per explicit
-# instruction) now fails the template step clearly on a bad download
+# It deliberately does NOT download/verify the pick itself — that stays
+# the caller's job via download_selected_template(), which already
+# refuses to install anything that doesn't pass tpl_download's
+# validation, and now fails the template step clearly on a bad download
 # instead of retrying with a different pick or masking it with a
 # fallback page — see download_template()'s own comment on that.
 # ============================================================
 pick_random_template() {
-    local -a legacy_ids=(1 2 3 4 5 6 7 8 9 10 11)
+    fetch_templates_manifest || return 1
 
-    if [ "$TEMPLATE_LOADER_AVAILABLE" = true ] && fetch_templates_manifest; then
-        local -a manifest_ids=()
-        local tpl_id tpl_name tpl_desc
-        while IFS=$'\t' read -r tpl_id tpl_name tpl_desc; do
-            [ -n "$tpl_id" ] && manifest_ids+=("$tpl_id")
-        done <<< "$(tpl_list "$TEMPLATES_MANIFEST_FILE" 2>/dev/null)"
+    local -a manifest_ids=()
+    local tpl_id tpl_name tpl_desc
+    while IFS=$'\t' read -r tpl_id tpl_name tpl_desc; do
+        [ -n "$tpl_id" ] && manifest_ids+=("$tpl_id")
+    done <<< "$(tpl_list "$TEMPLATES_MANIFEST_FILE" 2>/dev/null)"
 
-        if [ "${#manifest_ids[@]}" -gt 0 ]; then
-            printf '%s\n' "${manifest_ids[$((RANDOM % ${#manifest_ids[@]}))]}"
-            return 0
-        fi
+    if [ "${#manifest_ids[@]}" -eq 0 ]; then
+        log_error "Манифест получен, но в нём нет ни одного включённого (enabled) шаблона."
+        return 1
     fi
 
-    printf '%s\n' "${legacy_ids[$((RANDOM % ${#legacy_ids[@]}))]}"
+    printf '%s\n' "${manifest_ids[$((RANDOM % ${#manifest_ids[@]}))]}"
 }
 
 # resolve_random_template_choice — install_command() helper: calls
 # pick_random_template() and fills the CALLER's $selected_template /
 # $selected_name (declared `local` in install_command; visible here via
 # bash's normal dynamic scoping since this is only ever called from
-# there). Separated out from install_command just so the two call sites
-# (no `--template`, and an invalid/unresolvable `--template`) share one
-# implementation instead of duplicating the id-shape check.
+# there). On failure (manifest unavailable/empty), leaves both empty and
+# returns 1 — the caller MUST treat that as a hard stop (per explicit
+# instruction: no silent fallback to the legacy registry), not attempt
+# any download. Separated out from install_command just so the two call
+# sites (no `--template`, and an invalid/unresolvable `--template`) share
+# one implementation.
 resolve_random_template_choice() {
+    selected_template=""
+    selected_name=""
+
     local picked
-    picked="$(pick_random_template)"
-    if [[ "$picked" =~ ^[1-9]$|^1[01]$ ]]; then
-        if [ "$TEMPLATE_LOADER_AVAILABLE" != true ]; then
-            log_warning "Template catalog (manifest) is unavailable for this run — using the built-in 1-11 template registry instead."
-        fi
-        selected_template="$picked"
-        selected_name="${template_names[$((picked - 1))]}"
-    else
-        selected_template="$picked"
-        # pick_random_template() ran fetch_templates_manifest inside the
-        # command-substitution subshell above ("$(pick_random_template)"),
-        # so the TEMPLATES_MANIFEST_FILE it set there never reached THIS
-        # shell. Fetch (cheap no-op once already cached by that subshell's
-        # run — same process-wide cache dir) directly, with no subshell,
-        # so TEMPLATES_MANIFEST_FILE is actually set here before tpl_meta/
-        # download_selected_template need it.
-        fetch_templates_manifest >/dev/null 2>&1
-        selected_name="$(tpl_meta "$TEMPLATES_MANIFEST_FILE" "$picked" name 2>/dev/null)"
-        [ -z "$selected_name" ] && selected_name="$picked"
-    fi
+    picked="$(pick_random_template)" || return 1
+    [ -z "$picked" ] && return 1
+
+    # pick_random_template() ran fetch_templates_manifest inside the
+    # command-substitution subshell above ("$(pick_random_template)"), so
+    # the TEMPLATES_MANIFEST_FILE it set there never reached THIS shell.
+    # Fetch again (cheap no-op once already cached by that subshell's
+    # run — same process-wide cache dir), with no subshell, so
+    # TEMPLATES_MANIFEST_FILE is actually set here before tpl_meta/
+    # download_selected_template need it.
+    fetch_templates_manifest >/dev/null 2>&1
+    selected_template="$picked"
+    selected_name="$(tpl_meta "$TEMPLATES_MANIFEST_FILE" "$picked" name 2>/dev/null)"
+    [ -z "$selected_name" ] && selected_name="$picked"
+    return 0
 }
 
 # Apply template with optional restart
@@ -5150,7 +5210,7 @@ template_command() {
 
     local running_services
     running_services=$(cd "$APP_DIR" && docker compose ps -q 2>/dev/null | wc -l || echo "0")
-    
+
     if [ "$running_services" -gt 0 ]; then
         log_warning "$server_name is currently running"
         echo -e "${GRAY}   Template changes will be applied immediately${NC}"
@@ -5160,25 +5220,22 @@ template_command() {
             return 0
         fi
     fi
-    
+
+    # Hard stop here, before ever showing a menu, if the manifest catalog
+    # isn't usable — per explicit instruction, this command no longer has
+    # a legacy registry to silently fall back to.
+    if ! fetch_templates_manifest; then
+        _templates_report_unavailable
+        return 1
+    fi
+
     while true; do
         clear
-        show_template_options
-        
-        read -p "Select template option [0-11, <manifest id>, v, k, r]: " choice
+        show_template_options || { read -p "Press Enter to continue..."; return 1; }
+
+        read -p "Select template option [<manifest id>, v, k, r, 0]: " choice
 
         case "$choice" in
-            [1-9]|10|11)
-                # Legacy numeric selection — always the built-in registry,
-                # regardless of whether a manifest is also configured (see
-                # installer/docs/COMPATIBILITY.md: numeric ids are reserved).
-                if [[ -n "${TEMPLATE_NAMES[$choice]:-}" ]]; then
-                    apply_template_and_restart "$choice"
-                else
-                    log_error "Invalid template number!"
-                    sleep 1
-                fi
-                ;;
             v|V)
                 echo
                 show_current_template_info
@@ -5189,21 +5246,28 @@ template_command() {
                 read -p "Press Enter to continue..."
                 ;;
             r|R)
-                # Random template (built-in registry only — random selection
-                # from an externally-controlled manifest is intentionally
-                # not offered, matching the original scope of this option)
-                local random_id=$((RANDOM % 11 + 1))
-                echo -e "${CYAN}🎲 Randomly selected: ${TEMPLATE_NAMES[$random_id]}${NC}"
-                apply_template_and_restart "$random_id"
+                # Random template — manifest ONLY now (see
+                # pick_random_template's comment for why the legacy
+                # registry is no longer offered here either).
+                local random_pick
+                if random_pick="$(pick_random_template)" && [ -n "$random_pick" ]; then
+                    local random_name
+                    random_name="$(tpl_meta "$TEMPLATES_MANIFEST_FILE" "$random_pick" name 2>/dev/null)"
+                    [ -z "$random_name" ] && random_name="$random_pick"
+                    echo -e "${CYAN}🎲 Randomly selected: ${random_name}${NC}"
+                    apply_template_and_restart "$random_pick"
+                else
+                    _templates_report_unavailable
+                    read -p "Press Enter to continue..."
+                fi
                 ;;
             0)
                 return 0
                 ;;
             *)
-                # Not a legacy numeric choice — try resolving it against the
-                # manifest (if one is configured and reachable).
-                if [ "$TEMPLATE_LOADER_AVAILABLE" = true ] && fetch_templates_manifest \
-                    && tpl_resolve "$TEMPLATES_MANIFEST_FILE" "$choice" 2>/dev/null; then
+                # Resolve against the manifest — the only catalog this
+                # menu offers now.
+                if tpl_resolve "$TEMPLATES_MANIFEST_FILE" "$choice" 2>/dev/null; then
                     apply_template_and_restart "$choice"
                 else
                     log_error "Invalid option!"

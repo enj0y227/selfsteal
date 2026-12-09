@@ -1,22 +1,30 @@
 # Совместимость нового загрузчика со старым интерфейсом выбора шаблонов
 
-> **Обновлено на этапе 3/4.** Интеграция уже выполнена — `selfsteal.sh`
-> реально подключает `installer/lib/*.sh` (см. `installer/docs/AUDIT.md`
-> §7-9). Старый интерфейс выбора шаблона продолжает работать полностью без
-> изменений:
+> **Обновлено после реального VPS-инцидента (manifest "не настроен",
+> 10gag/Convertit выбирались заново).** Интерактивный выбор шаблона —
+> меню `template_command`/`show_template_options`, случайный выбор (`r)`
+> в меню и дефолтный путь `install_command`) — теперь **manifest-ONLY**.
+> Легаси-реестр `TEMPLATE_FOLDERS`/`TEMPLATE_NAMES` (1-11) остаётся в
+> коде не удалённым, но больше нигде не предлагается пользователю
+> интерактивно — он доступен только явным `--template <1-11>` на
+> командной строке (сознательная лазейка для обратной совместимости
+> скриптов/автоматизации, не часть пользовательского интерфейса).
 
-- `--template <значение>` — принимает и число `1`..`11` (легаси-реестр), и
-  строковый id из манифеста, если репозиторий шаблонов настроен;
+- `--template <значение>` — всё ещё принимает и число `1`..`11`
+  (легаси-реестр, явный выбор на командной строке), и строковый id из
+  манифеста;
 - интерактивное меню `template_command`/`show_template_options` —
-  пункты `1`..`11`, `v`, `k`, `r` не изменились; строки манифеста (если он
-  настроен и доступен) дорисовываются отдельным блоком ниже;
-- реестр `TEMPLATE_FOLDERS`/`TEMPLATE_NAMES` — не удалён, остаётся
-  единственным источником, пока `TEMPLATES_REPO`/`TEMPLATES_GIT_URL` не
-  заданы.
+  легаси `1`..`11` **больше не отображаются и не принимаются**; меню
+  показывает только строки манифеста; `v`/`k`/`r`/`0` остаются, но `r`
+  теперь выбирает случайный id **из манифеста**, не из легаси-реестра;
+- если манифест недоступен/невалиден/пуст, `template_command` и
+  `install_command`'s дефолтный выбор **останавливаются с понятной
+  диагностикой** (`_templates_report_unavailable`) — никакого тихого
+  переключения на легаси-реестр.
 
 Этот документ фиксирует конкретный механизм, которым это гарантировано
 (не "пока работает", а доказано тестами), и дополнен ниже контрактом
-совместимости версий самих библиотек (этап 4).
+совместимости версий самих библиотек.
 
 ## Проблема
 
@@ -53,18 +61,26 @@ tpl_is_legacy_choice() {
 
 ## Точка интеграции — как это реализовано сейчас
 
-`template_command` (`selfsteal.sh`): ветка `[1-9]|10|11)` в `case`
-осталась буквально как была; добавлена только ветка `*)`, которая при
-непопадании в легаси-числа пробует `tpl_resolve` против настроенного
-манифеста:
+`template_command` (`selfsteal.sh`): больше не имеет ветки
+`[1-9]|10|11)` в `case` вообще — набрав цифру 1-11 в меню, пользователь
+попадает в обычный `*)` (который резолвит против манифеста и,
+закономерно, ничего не находит под чисто-числовым id — манифест их
+отвергает на этапе валидации, см. ниже — и печатает "Invalid option!").
+`r)` теперь зовёт `pick_random_template()` (манифест-only) вместо
+`$((RANDOM % 11 + 1))`:
 
 ```bash
 case "$choice" in
-    [1-9]|10|11) ... apply_template_and_restart "$choice" ... ;;  # не изменилось
-    v|V|k|K|r|R|0) ... ;;                                          # не изменилось
+    v|V|k|K|0) ... ;;                 # не изменилось
+    r|R)
+        if random_pick="$(pick_random_template)" && [ -n "$random_pick" ]; then
+            apply_template_and_restart "$random_pick"
+        else
+            _templates_report_unavailable
+        fi
+        ;;
     *)
-        if [ "$TEMPLATE_LOADER_AVAILABLE" = true ] && fetch_templates_manifest \
-            && tpl_resolve "$TEMPLATES_MANIFEST_FILE" "$choice" 2>/dev/null; then
+        if tpl_resolve "$TEMPLATES_MANIFEST_FILE" "$choice" 2>/dev/null; then
             apply_template_and_restart "$choice"
         else
             log_error "Invalid option!"
@@ -73,17 +89,22 @@ case "$choice" in
 esac
 ```
 
+Перед входом в цикл меню `template_command` вызывает
+`fetch_templates_manifest`; при неудаче — `_templates_report_unavailable`
+и `return 1` сразу, меню даже не показывается (нет легаси-реестра,
+которым можно было бы "подстраховаться").
+
 `apply_template_and_restart`/`download_selected_template` маршрутизируют
 на `download_template` (легаси) или `tpl_download` (манифест) через
 `tpl_is_legacy_choice` — реализация в `installer/docs/AUDIT.md` §2.2 и
-`selfsteal.sh` (`download_selected_template`). `--template <значение>`
-принимает оба вида значений той же регуляркой
+`selfsteal.sh` (`download_selected_template`). Эта маршрутизация
+сохранена ради `--template <1-11>` на командной строке; `--template
+<значение>` принимает оба вида значений той же регуляркой
 (`^[A-Za-z0-9][A-Za-z0-9_.-]*$`), числовая и строковая ветка различаются
 на этапе резолва, не парсинга аргумента.
 
-Меню (`show_template_options`) дорисовывает строки `tpl_list` **после**
-существующих `1`..`11`, без пересечения номеров/id. Старые числовые
-пункты не перенумерованы и не удалены.
+`show_template_options()` теперь показывает **только** строки `tpl_list`
+из манифеста — цикл по легаси `1`..`11` убран из вывода полностью.
 
 ## Что это даёт
 
@@ -129,9 +150,14 @@ esac
   (`TEMPLATE_LOADER_AVAILABLE=false` / `CADDY_GENERATOR_AVAILABLE=false`)
   — установщик **не** пытается угадать, какая часть нового контракта
   всё же совместима; он просто не использует библиотеку вообще;
-- всё продолжает работать на уже существующих fallback-путях (легаси
-  реестр шаблонов 1-11; инлайн-генерация Caddyfile внутри
-  `create_caddy_config`, байт-в-байт как в v2.11.2).
+- Caddy generator falls back to the existing inline generation inside
+  `create_caddy_config` (byte-for-byte as in v2.11.2); the template
+  loader, however, no longer has an interactive-menu/default-install
+  fallback to fall back TO — a version mismatch there now surfaces as
+  the same hard stop + `_templates_report_unavailable` diagnosis as any
+  other "library unavailable" case (an explicit `--template <1-11>` on
+  the command line is still unaffected either way, since it never
+  touches the manifest subsystem).
 
 Когда бампать: **только** при изменении сигнатуры/семантики функции,
 которую `selfsteal.sh` вызывает напрямую (`tpl_init`, `tpl_resolve`,
@@ -150,55 +176,70 @@ version", а `--version` всё равно отрабатывает (дегра�
 
 ---
 
-## Случайный выбор шаблонов — АКТИВИРОВАНО для install_command
+## Случайный выбор шаблонов — MANIFEST-ONLY, никакого легаси fallback
 
-`pick_random_template()` (`selfsteal.sh`) is now called — via the
-`resolve_random_template_choice()` helper — from `install_command`'s
-default (no `--template`) path and its invalid/unresolvable-`--template`
-fallback. This was activated as part of fixing a real production bug: the
-default path used to pick purely from the legacy 1-11 registry regardless
-of the manifest, so a fresh install could land on an old legacy template
-(e.g. Convertit) instead of the manifest catalog's actual entry
-(space-frontier) even when the manifest was perfectly reachable.
+`pick_random_template()` (`selfsteal.sh`) is now the SOLE random-pick
+implementation, called from BOTH `install_command`'s default/invalid-
+`--template` path (via `resolve_random_template_choice()`) AND
+`template_command`'s `r)` menu case. It no longer has a legacy-registry
+branch at all: no manifest / unreachable manifest / zero enabled entries
+→ prints nothing, returns 1. Callers MUST treat that as a hard stop
+(`_templates_report_unavailable` + abort the template step/command), not
+retry with a legacy id — this is the direct fix for the real VPS
+incident where a fresh install kept landing on 10gag/Convertit because
+the default pick never actually required the manifest to be reachable.
 
-The interactive `r)` case in `template_command` deliberately still uses
-ONLY `$((RANDOM % 11 + 1))` — see the comment right on that case. That is
-intentionally unrelated to this activation, not an oversight.
+It deliberately does NOT download/verify the pick itself — that stays
+the caller's job via `download_selected_template()`/`tpl_download`,
+which already refuse to install anything invalid, and (separately) never
+mask a failed download with a fallback/placeholder page — see
+`download_template()`'s own comment in `selfsteal.sh` for the incident
+(a stale `cwd` in `download_via_git`) that made that masking especially
+dangerous: it hid three different download methods all failing at once.
 
-**Схема (как работает):** манифест настроен и доступен и содержит хотя бы
-один включённый шаблон → случайный id из него; иначе → легаси 1-11,
-**с явным предупреждением** (не тихой деградацией) когда причина —
-отсутствие/недоступность подсистемы манифеста (`TEMPLATE_LOADER_AVAILABLE
-!= true`; `fetch_templates_manifest` само логирует причину для
-"настроен, но недоступен"). Функция только **возвращает** id — установка
-(и вся защита: валидация манифеста, path traversal, соответствие версии)
-остаётся на `download_selected_template`/`tpl_download`, которые уже
-отказывают при любой проблеме.
+## Почему "manifest не настроен" было неправильным диагнозом
 
-**Активационный чек-лист (как было написано изначально) — статус:**
-1. ✅ реальный репозиторий шаблонов подключён и стабильно отработал через
-   явный `--template <id>` без инцидентов (подтверждено при публикации
-   `enj0y227/selfsteal`);
-2. ❌ **намеренно НЕ реализовано** — явная инструкция для этой задачи была
-   противоположной: при неудачном `tpl_download` для выбранного id не
-   повторять попытку с другим id и не маскировать ошибку (в т.ч. фоллбэк-
-   страницей) — показать понятную причину и завершить установку шаблона
-   с ошибкой. См. `download_template()`'s комментарий в `selfsteal.sh` для
-   инцидента, который к этому привёл (стейл `cwd` в `download_via_git`
-   ломал все три легаси-метода подряд, а фоллбэк-страница маскировала
-   это как успех);
-3. ✅ снято — каталог манифеста сейчас содержит только собственный шаблон
-   (`space-frontier`), не открыт для чужих PR.
+`templates_manifest_configured()` раньше возвращало `false` одинаково
+для двух *разных* причин: (a) `TEMPLATES_REPO`/`TEMPLATES_GIT_URL` оба
+пустые (на практике почти невозможно — `TEMPLATES_REPO` по умолчанию
+`enj0y227/selfsteal`), и (b) `TEMPLATE_LOADER_AVAILABLE != true`
+(библиотека `installer/lib/template_loader.sh` не загрузилась). На
+реальном VPS срабатывала именно причина (b), но сообщение звучало как
+(a) — создавая впечатление, что репозиторий шаблонов "не настроен",
+хотя на самом деле просто не загрузилась библиотека.
 
-**Known gap, discovered while fixing the above (not addressed by this
-change — flagged for a separate decision):** the legacy
-`download_via_git`/`download_via_api`/`download_via_curl_fallback`
-functions were repointed, during the single-repo publish, to pull from
-`installer/templates/templates/<folder>` in `enj0y227/selfsteal` — but
-that path only ever hosts the ONE manifest-driven template
-(`space-frontier`), not the other legacy folders (`convertit`,
-`downloader`, etc.). An explicit `--template 2`..`11` (or the `r)` menu's
-random legacy pick) will therefore currently fail to download — clearly,
-per the fix above, not silently — until either those folders are restored
-in the repo or the legacy functions are pointed at wherever they're
-actually meant to be hosted.
+Два исправления:
+
+1. **`_templates_self_heal_libs_once()`** — единая точка, которую
+   проходят `templates_manifest_configured()` (а значит и
+   `fetch_templates_manifest`/`templates_manifest_ready`/
+   `pick_random_template`, все через неё): если библиотека не
+   загрузилась при старте скрипта (`BASH_SOURCE`-относительный путь —
+   верно для только что установленного `/usr/local/bin/selfsteal`, но
+   не для разового запуска `bash selfsteal.sh` без `installer/` рядом),
+   делается ОДНА попытка скачать её для этого запуска
+   (`_ensure_installer_libs_available`), memoized через
+   `_TEMPLATES_SELF_HEAL_TRIED`. Раньше этот bootstrap был вызван только
+   внутри `install_command` — `template_command`/"Website Template
+   Options" никогда не получал этого шанса, поэтому баг проявлялся
+   именно там, даже после обновления `install_command`.
+2. **`_templates_report_unavailable()`** — печатает конкретный диагноз
+   (загрузилась ли библиотека и откуда её искали, значения
+   `TEMPLATES_REPO`/`TEMPLATES_GIT_URL`/`TEMPLATES_REPO_REF`/
+   `UPDATE_URL`, эффективный URL манифеста) и готовую команду `curl` для
+   проверки с самого сервера — вместо одной общей фразы "не настроен".
+
+`SELFSTEAL_DISABLE_LIBS_SELF_HEAL=true` — тестовый override (как
+`SELFSTEAL_INSTALL_TARGET`), чтобы тесты могли симулировать "библиотека
+недоступна" без реального сетевого запроса, который бы тихо всё исправил
+и свёл симуляцию на нет. В продакшене не используется.
+
+**Known gap (отдельный от этой задачи, не устранён здесь):** легаси-
+функции `download_via_git`/`download_via_api`/`download_via_curl_fallback`
+указывают на `installer/templates/templates/<folder>` в
+`enj0y227/selfsteal`, но там лежит только `space-frontier` — остальные
+10 legacy-папок (`convertit`, `downloader`, ...) туда не перенесены.
+Явный `--template 2`..`11` с командной строки (единственный путь, где
+легаси-id ещё достижим) сейчас честно завершается ошибкой загрузки, а не
+тихо — это ожидаемо после фикса "не маскировать ошибку", но сама
+нехватка хостинга остаётся нерешённой до отдельного решения.

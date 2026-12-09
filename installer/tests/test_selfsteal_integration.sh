@@ -335,55 +335,103 @@ ver_check="$(bash -c '
 assert_contains "$ver_check" "TEMPLATE_LOADER_AVAILABLE=false" \
     "the manifest subsystem is disabled (not run with a mismatched library) on version mismatch"
 
-suite "pick_random_template — wired into install_command's default path, NOT into template_command's r)"
+suite "pick_random_template — MANIFEST-ONLY, wired into BOTH install_command's default path AND template_command's r)"
 assert_success "declare -F pick_random_template" declare -F pick_random_template
 assert_success "declare -F resolve_random_template_choice" declare -F resolve_random_template_choice
 # Counting every textual mention is too brittle (breaks on any new
 # comment, and comments here quote the exact call syntax as an example)
 # — instead extract resolve_random_template_choice's own body and
 # confirm the ACTUAL call lives there, plus confirm install_command
-# routes both its random-pick sites through that resolver rather than
-# calling pick_random_template directly or inlining its own RANDOM pick.
+# routes both its random-pick sites through that resolver.
 resolver_body="$(awk '/^resolve_random_template_choice\(\) \{/{flag=1} flag{print} /^\}/{if(flag) exit}' "$ROOT_DIR/selfsteal.sh")"
 assert_contains "$resolver_body" 'pick_random_template)"' \
     "resolve_random_template_choice actually calls pick_random_template"
-install_calls="$(grep -c 'resolve_random_template_choice$' "$ROOT_DIR/selfsteal.sh")"
+install_calls="$(grep -cE '(^|[^_a-zA-Z])resolve_random_template_choice(;|\s*$)' "$ROOT_DIR/selfsteal.sh")"
 assert_eq "$install_calls" "2" \
     "resolve_random_template_choice is called from exactly 2 sites in install_command (no --template, and invalid/unresolvable --template)"
-# The interactive r) menu case in template_command deliberately stays
-# legacy-only (see the comment right on that case) — extract just that
-# case block (r|R) up to its own `;;`) and confirm it still uses the raw
-# $((RANDOM % 11 + 1)) pick, never pick_random_template.
-r_case_block="$(grep -A 8 'r|R)' "$ROOT_DIR/selfsteal.sh" | sed -n '1,/;;/p')"
-assert_contains "$r_case_block" 'RANDOM % 11 + 1' \
-    "template_command's r) case still does its own legacy-only random pick"
-assert_not_contains "$r_case_block" "pick_random_template" \
-    "template_command's r) case does NOT call pick_random_template (deliberately unchanged, per its own comment)"
+# The interactive r) menu case in template_command NOW also goes through
+# pick_random_template (manifest-only) — per explicit instruction, it no
+# longer has its own legacy-only $((RANDOM % 11 + 1)) pick at all.
+r_case_block="$(grep -A 12 'r|R)' "$ROOT_DIR/selfsteal.sh" | sed -n '1,/;;/p')"
+assert_contains "$r_case_block" "pick_random_template" \
+    "template_command's r) case now calls pick_random_template (manifest-only)"
+assert_not_contains "$r_case_block" 'RANDOM % 11 + 1' \
+    "template_command's r) case no longer has its own legacy-only random pick"
 
-# With a reachable manifest that has enabled templates, a random pick
-# should (eventually, over several tries) favour manifest ids.
+# With a reachable manifest that has enabled templates, EVERY pick must
+# be a manifest id — there is no legacy fallback left to occasionally
+# fall through to.
 TEMPLATES_MANIFEST_FILE=""
 _TEMPLATES_READY_CHECKED=false
 TEMPLATES_GIT_URL="$LOCAL_REPO_DIR"
 TEMPLATES_RAW_BASE_URL="$(_to_file_url "$LOCAL_REPO_DIR")"
 TEMPLATES_MANIFEST_PATH="manifest.json"
-saw_manifest_id=false
+all_manifest_ids=true
 for _ in 1 2 3 4 5 6 7 8 9 10; do
     pick="$(pick_random_template)"
-    if ! tpl_is_legacy_choice "$pick"; then
-        saw_manifest_id=true
+    if [ -z "$pick" ] || tpl_is_legacy_choice "$pick"; then
+        all_manifest_ids=false
         break
     fi
 done
-assert_eq "$saw_manifest_id" "true" \
-    "with a reachable, non-empty manifest, pick_random_template returns a manifest id at least once in 10 tries"
+assert_eq "$all_manifest_ids" "true" \
+    "with a reachable, non-empty manifest, EVERY pick_random_template call returns a manifest id — never empty, never a legacy numeric id"
 
-# With the manifest subsystem unavailable, every pick must fall back to a
-# legacy 1-11 id — never an error, never an empty string.
+# With the manifest subsystem unavailable, pick_random_template must
+# fail cleanly (empty output, non-zero exit) — NEVER a legacy 1-11 id.
+# This is the exact behaviour change requested after 10gag/Convertit
+# still got picked on a real VPS where the manifest wasn't reachable.
+TEMPLATES_MANIFEST_FILE=""
+_TEMPLATES_READY_CHECKED=false
 save_loader_available="$TEMPLATE_LOADER_AVAILABLE"
 TEMPLATE_LOADER_AVAILABLE=false
-fallback_pick="$(pick_random_template)"
-assert_success "a fallback pick (no manifest subsystem) is a legacy numeric id" tpl_is_legacy_choice "$fallback_pick"
+SELFSTEAL_DISABLE_LIBS_SELF_HEAL=true  # don't let the self-heal fetch a real one and undo this simulation
+no_fallback_pick="$(pick_random_template)"
+no_fallback_rc=$?
+SELFSTEAL_DISABLE_LIBS_SELF_HEAL=false
+assert_eq "$no_fallback_pick" "" \
+    "with the manifest subsystem unavailable, pick_random_template prints nothing (no silent legacy fallback)"
+assert_eq "$no_fallback_rc" "1" \
+    "...and reports failure (non-zero exit), so callers can tell it apart from a real pick"
 TEMPLATE_LOADER_AVAILABLE="$save_loader_available"
+
+suite "resolve_random_template_choice / show_template_options — hard stop, no legacy fallback, when manifest is unavailable"
+TEMPLATES_MANIFEST_FILE=""
+_TEMPLATES_READY_CHECKED=false
+save_loader_available2="$TEMPLATE_LOADER_AVAILABLE"
+TEMPLATE_LOADER_AVAILABLE=false
+SELFSTEAL_DISABLE_LIBS_SELF_HEAL=true
+
+selected_template="PRE-EXISTING"
+selected_name="PRE-EXISTING"
+# NOT run via $(...) — resolve_random_template_choice sets selected_template/
+# selected_name as plain (non-local) variables in the CALLER's shell, so
+# capturing its own stdout/stderr must not put the call itself in a
+# subshell, or those assignments would be lost (same class of bug fixed
+# earlier this session in pick_random_template's own caller).
+tmp_resolve_out="$(mktemp)"
+resolve_random_template_choice > "$tmp_resolve_out" 2>&1
+resolve_rc=$?
+resolve_out="$(cat "$tmp_resolve_out")"
+rm -f "$tmp_resolve_out"
+
+assert_eq "$resolve_rc" "1" "resolve_random_template_choice fails (non-zero) when the manifest is unavailable"
+assert_eq "$selected_template" "" "...and clears selected_template rather than leaving a stale/legacy value"
+assert_eq "$selected_name" "" "...and clears selected_name too"
+assert_not_contains "$resolve_out" "10gag" "no legacy template name ever appears while resolving with no manifest"
+assert_not_contains "$resolve_out" "Convertit" "...Convertit specifically either (the exact id seen on the real VPS report)"
+
+tmp_options_out="$(mktemp)"
+show_template_options > "$tmp_options_out" 2>&1
+options_rc=$?
+options_out="$(cat "$tmp_options_out")"
+rm -f "$tmp_options_out"
+
+assert_eq "$options_rc" "1" "show_template_options also fails (non-zero) when the manifest is unavailable"
+assert_not_contains "$options_out" "Встроенные шаблоны" "the legacy 1-11 registry is never listed in the menu any more"
+assert_not_contains "$options_out" "10gag" "...and 10gag by name specifically never appears"
+
+SELFSTEAL_DISABLE_LIBS_SELF_HEAL=false
+TEMPLATE_LOADER_AVAILABLE="$save_loader_available2"
 
 tests_summary_and_exit

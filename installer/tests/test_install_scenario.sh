@@ -231,4 +231,138 @@ assert_contains "$(cat "$ROLLBACK_TARGET/lib/template_loader.sh" 2>/dev/null)" "
 assert_contains "$(cat "$ROLLBACK_TARGET/lib/caddy_generator.sh" 2>/dev/null)" "OLD-GOOD-MARKER" \
     "...on both files, not just one"
 
+suite "Scenario: repeated run — a second install, back to back, still picks SPACE FRONTIER (requirement #7)"
+REPEAT_HTML_DIR="$WORK_ROOT/html-repeat"
+mkdir -p "$REPEAT_HTML_DIR"
+repeat_out=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
+    TEMPLATES_GIT_URL="$REPO_DIR" \
+    TEMPLATES_RAW_BASE_URL="$(_to_file_url "$REPO_DIR")" \
+    TEMPLATES_CACHE_DIR="$WORK_ROOT/tpl-cache-repeat" \
+    bash -c '
+    set -- help
+    source "'"$BARE_SCRIPT"'" >/dev/null 2>&1
+    set +e
+    HTML_DIR="'"$REPEAT_HTML_DIR"'"
+    templates=("1" "2" "3" "4" "5" "6" "7" "8" "9" "10" "11")
+    template_names=("10gag" "Converter" "Convertit" "Downloader" "FileCloud" "Games-site" "ModManager" "SpeedTest" "YouTube" "503 Error v1" "503 Error v2")
+    _ensure_installer_libs_available >/dev/null 2>&1
+    for run in 1 2; do
+        selected_template=""
+        selected_name=""
+        resolve_random_template_choice
+        echo "RUN${run}_ID=$selected_template"
+    done
+' 2>&1)
+assert_contains "$repeat_out" "RUN1_ID=space-frontier" "first run of a repeated install picks space-frontier"
+assert_contains "$repeat_out" "RUN2_ID=space-frontier" "second (repeated) run also picks space-frontier — no legacy drift on re-run"
+assert_not_contains "$repeat_out" "RUN1_ID=1" "run 1 is never legacy id '1' (10gag)"
+assert_not_contains "$repeat_out" "RUN2_ID=3" "run 2 is never legacy id '3' (Convertit)"
+
+suite "Scenario: template_command's interactive menu — 'r' (Random Template) installs SPACE FRONTIER, never a legacy id (requirement #3, #7)"
+TMPL_APP_DIR="$WORK_ROOT/app-tmpl-r"
+TMPL_HTML_DIR="$TMPL_APP_DIR/html"
+mkdir -p "$TMPL_HTML_DIR"
+r_menu_out=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
+    TEMPLATES_GIT_URL="$REPO_DIR" \
+    TEMPLATES_RAW_BASE_URL="$(_to_file_url "$REPO_DIR")" \
+    TEMPLATES_CACHE_DIR="$WORK_ROOT/tpl-cache-rmenu" \
+    bash -c '
+    set -- help
+    source "'"$BARE_SCRIPT"'" >/dev/null 2>&1
+    set +e
+    check_running_as_root() { return 0; }
+    # docker --version succeeds; "compose ps -q" prints nothing, so
+    # running_services=0 and template_command skips BOTH the
+    # "continue?" prompt and maybe_restart_webservers restart prompt —
+    # keeps the stdin script below to just the menu itself.
+    docker() {
+        case "$1" in
+            --version) return 0 ;;
+            compose) return 0 ;;
+        esac
+        return 0
+    }
+    APP_DIR="'"$TMPL_APP_DIR"'"
+    HTML_DIR="'"$TMPL_HTML_DIR"'"
+    WEB_SERVER="caddy"
+    RANDOMIZE_TEMPLATE=false  # isolate the "r" menu flow from the separate anti-fingerprint mutation feature
+    LEGACY_DOWNLOAD_CALLED=false
+    download_template() { LEGACY_DOWNLOAD_CALLED=true; return 1; }
+    printf "r\n\n0\n" | template_command
+    echo "LEGACY_DOWNLOAD_CALLED=$LEGACY_DOWNLOAD_CALLED"
+' 2>&1)
+assert_not_contains "$r_menu_out" "Встроенные шаблоны" "the menu itself never lists the legacy 1-11 registry"
+assert_contains "$r_menu_out" "LEGACY_DOWNLOAD_CALLED=false" \
+    "picking 'r' (Random Template) from the real interactive menu never calls the legacy download_template()"
+r_menu_file_count="$(find "$TMPL_HTML_DIR" -type f 2>/dev/null | wc -l | tr -d ' ')"
+assert_eq "$r_menu_file_count" "3" \
+    "'r' installed the real space-frontier build (3 files) through the actual menu, not a placeholder"
+assert_file_exists "$TMPL_HTML_DIR/index.html" "index.html landed via the real 'r' menu flow"
+
+suite "Scenario: template_command's interactive menu — a legacy numeric id (e.g. '5') is no longer a valid menu choice (requirement #2)"
+TMPL_APP_DIR2="$WORK_ROOT/app-tmpl-legacy"
+TMPL_HTML_DIR2="$TMPL_APP_DIR2/html"
+mkdir -p "$TMPL_HTML_DIR2"
+legacy_menu_out=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
+    TEMPLATES_GIT_URL="$REPO_DIR" \
+    TEMPLATES_RAW_BASE_URL="$(_to_file_url "$REPO_DIR")" \
+    TEMPLATES_CACHE_DIR="$WORK_ROOT/tpl-cache-legacymenu" \
+    bash -c '
+    set -- help
+    source "'"$BARE_SCRIPT"'" >/dev/null 2>&1
+    set +e
+    check_running_as_root() { return 0; }
+    docker() {
+        case "$1" in
+            --version) return 0 ;;
+            compose) return 0 ;;
+        esac
+        return 0
+    }
+    APP_DIR="'"$TMPL_APP_DIR2"'"
+    HTML_DIR="'"$TMPL_HTML_DIR2"'"
+    WEB_SERVER="caddy"
+    LEGACY_DOWNLOAD_CALLED=false
+    download_template() { LEGACY_DOWNLOAD_CALLED=true; return 1; }
+    printf "5\n0\n" | template_command
+    echo "LEGACY_DOWNLOAD_CALLED=$LEGACY_DOWNLOAD_CALLED"
+' 2>&1)
+assert_contains "$legacy_menu_out" "Invalid option" \
+    "typing a legacy numeric id ('5') at the real menu prompt is now just an invalid option, not a template choice"
+assert_contains "$legacy_menu_out" "LEGACY_DOWNLOAD_CALLED=false" \
+    "...and it never reaches download_template() either"
+legacy_menu_file_count="$(find "$TMPL_HTML_DIR2" -type f 2>/dev/null | wc -l | tr -d ' ')"
+assert_eq "$legacy_menu_file_count" "0" "...nothing at all gets installed for an id the menu no longer recognises"
+
+suite "Scenario: template_command's interactive menu — 'k' (Keep Current) never touches templates at all"
+TMPL_APP_DIR3="$WORK_ROOT/app-tmpl-keep"
+TMPL_HTML_DIR3="$TMPL_APP_DIR3/html"
+mkdir -p "$TMPL_HTML_DIR3"
+keep_menu_out=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
+    TEMPLATES_GIT_URL="$REPO_DIR" \
+    TEMPLATES_RAW_BASE_URL="$(_to_file_url "$REPO_DIR")" \
+    TEMPLATES_CACHE_DIR="$WORK_ROOT/tpl-cache-keepmenu" \
+    bash -c '
+    set -- help
+    source "'"$BARE_SCRIPT"'" >/dev/null 2>&1
+    set +e
+    check_running_as_root() { return 0; }
+    docker() {
+        case "$1" in
+            --version) return 0 ;;
+            compose) return 0 ;;
+        esac
+        return 0
+    }
+    APP_DIR="'"$TMPL_APP_DIR3"'"
+    HTML_DIR="'"$TMPL_HTML_DIR3"'"
+    WEB_SERVER="caddy"
+    DOWNLOAD_CALLED=false
+    download_selected_template() { DOWNLOAD_CALLED=true; return 0; }
+    printf "k\n\n0\n" | template_command
+    echo "DOWNLOAD_CALLED=$DOWNLOAD_CALLED"
+' 2>&1)
+assert_contains "$keep_menu_out" "Current template preserved" "'k' shows the keep-current confirmation"
+assert_contains "$keep_menu_out" "DOWNLOAD_CALLED=false" "...and never calls any template download function at all"
+
 tests_summary_and_exit
