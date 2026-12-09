@@ -17,6 +17,14 @@
       "path": "installer/templates/templates/blockworld",
       "version": "1.0.0",
       "enabled": true
+    },
+    {
+      "id": "chess-arena",
+      "name": "♟️ Chess Arena - Браузерная игра",
+      "description": "Полноценная шахматная партия по правилам FIDE с ИИ-соперником (несколько уровней сложности), таймером и локальной статистикой (single-file, собственный движок, без сторонних библиотек)",
+      "path": "installer/templates/templates/chess-arena",
+      "version": "1.0.0",
+      "enabled": true
     }
   ]
 }

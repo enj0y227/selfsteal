@@ -3,9 +3,9 @@
 # installer/lib/template_loader.sh by default (installer/templates/manifest.json).
 # Unlike test_template_loader.sh / test_integration_local_repo.sh, this suite
 # does not use a fixture repo - it checks the actual content that end users
-# will fetch, specifically the ordering and shape added for BLOCKWORLD
-# (space-frontier stays template #1, blockworld is #2, see
-# installer/docs/COMPATIBILITY.md for why ids can't be numeric).
+# will fetch, specifically the ordering and shape added for BLOCKWORLD and
+# CHESS ARENA (space-frontier stays template #1, blockworld #2, chess-arena
+# #3, see installer/docs/COMPATIBILITY.md for why ids can't be numeric).
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -28,33 +28,40 @@ fi
 assert_success "manifest.json is valid JSON" jq empty "$MANIFEST"
 
 template_count=$(jq '.templates | length' "$MANIFEST")
-assert_eq "$template_count" "2" "manifest lists exactly 2 templates"
+assert_eq "$template_count" "3" "manifest lists exactly 3 templates"
 
 id1=$(jq -r '.templates[0].id' "$MANIFEST")
 id2=$(jq -r '.templates[1].id' "$MANIFEST")
+id3=$(jq -r '.templates[2].id' "$MANIFEST")
 assert_eq "$id1" "space-frontier" "template #1 (index 0) is space-frontier"
 assert_eq "$id2" "blockworld" "template #2 (index 1) is blockworld"
+assert_eq "$id3" "chess-arena" "template #3 (index 2) is chess-arena"
 
 enabled1=$(jq -r '.templates[0].enabled' "$MANIFEST")
 enabled2=$(jq -r '.templates[1].enabled' "$MANIFEST")
+enabled3=$(jq -r '.templates[2].enabled' "$MANIFEST")
 assert_eq "$enabled1" "true" "space-frontier is enabled"
 assert_eq "$enabled2" "true" "blockworld is enabled"
+assert_eq "$enabled3" "true" "chess-arena is enabled"
 
 # COMPATIBILITY.md: manifest ids must never be purely numeric (that space is
 # reserved for the legacy 1-11 selection) - re-check it here against the real
 # file, not just the fixtures, since this is the content actually served.
-for id in "$id1" "$id2"; do
+for id in "$id1" "$id2" "$id3"; do
     assert_failure "id '$id' is not purely numeric" bash -c "[[ '$id' =~ ^[0-9]+\$ ]]"
 done
 
 path1=$(jq -r '.templates[0].path' "$MANIFEST")
 path2=$(jq -r '.templates[1].path' "$MANIFEST")
+path3=$(jq -r '.templates[2].path' "$MANIFEST")
 assert_dir_exists "$ROOT_DIR/$path1" "space-frontier path resolves to an existing directory"
 assert_dir_exists "$ROOT_DIR/$path2" "blockworld path resolves to an existing directory"
+assert_dir_exists "$ROOT_DIR/$path3" "chess-arena path resolves to an existing directory"
 assert_file_exists "$ROOT_DIR/$path1/index.html" "space-frontier/index.html exists"
 assert_file_exists "$ROOT_DIR/$path2/index.html" "blockworld/index.html exists"
+assert_file_exists "$ROOT_DIR/$path3/index.html" "chess-arena/index.html exists"
 
-for id in "$id1" "$id2"; do
+for id in "$id1" "$id2" "$id3"; do
     this_path=$(jq -r --arg id "$id" '.templates[] | select(.id==$id) | .path' "$MANIFEST")
     assert_failure "path for '$id' does not contain '..'" bash -c "[[ '$this_path' == *..* ]]"
 done
@@ -89,5 +96,32 @@ assert_eq "$demo_badges" "3" "News/Servers/Statistics are each marked with a TES
 # Caddy serves it from a template subpath rather than the site root).
 assert_failure "blockworld/index.html has no absolute '/'-rooted src= or href=" \
     grep -qE '(src|href)="/[^/]' "$BLOCKWORLD_DIR/index.html"
+
+suite "chess-arena — self-contained, own engine, demo sections"
+
+CHESS_DIR="$ROOT_DIR/$path3"
+assert_success "chess-arena/index.html has its own CHESS ARENA title" \
+    grep -q "<title>CHESS ARENA" "$CHESS_DIR/index.html"
+
+# No build step, no backend, no CDN/network dependency at all - fully
+# self-contained (unlike blockworld, which needs Three.js/JSZip from a CDN).
+assert_failure "chess-arena/index.html has no external <script src=...> (no CDN dependency)" \
+    grep -qE '<script[^>]+src=' "$CHESS_DIR/index.html"
+assert_failure "chess-arena/index.html has no absolute '/'-rooted src= or href=" \
+    grep -qE '(src|href)="/[^/]' "$CHESS_DIR/index.html"
+assert_failure "chess-arena has no package.json / node_modules (static site, no Node backend)" \
+    bash -c "[ -f '$CHESS_DIR/package.json' ] || [ -d '$CHESS_DIR/node_modules' ]"
+
+for section in "view-online" "view-tournaments" "view-leaderboard" "view-news"; do
+    assert_success "chess-arena/index.html has a '$section' section" grep -q "id=\"$section\"" "$CHESS_DIR/index.html"
+done
+chess_badges=$(grep -o 'badge-test' "$CHESS_DIR/index.html" | wc -l | tr -d ' ')
+assert_success "Online/Tournaments/Leaderboard/News are marked TEST DATA (several badges present)" \
+    bash -c '[ "$1" -ge 4 ]' _ "$chess_badges"
+
+# Core FIDE-rule mechanics must be implemented in the engine, not stubbed.
+for fn in "castleK" "castleQ" "'ep'" "promotion" "checkmate" "stalemate" "threefold repetition" "fifty-move rule"; do
+    assert_success "chess-arena/index.html engine references '$fn'" grep -qF "$fn" "$CHESS_DIR/index.html"
+done
 
 tests_summary_and_exit
