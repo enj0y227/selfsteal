@@ -4,10 +4,10 @@
 # Unlike test_template_loader.sh / test_integration_local_repo.sh, this suite
 # does not use a fixture repo - it checks the actual content that end users
 # will fetch, specifically the ordering and shape added for BLOCKWORLD,
-# CHESS ARENA, CHECKERS ARENA and SLITHER ARENA (space-frontier stays
-# template #1, blockworld #2, chess-arena #3, checkers-arena #4,
-# slither-arena #5, see installer/docs/COMPATIBILITY.md for why ids can't be
-# numeric).
+# CHESS ARENA, CHECKERS ARENA, SLITHER ARENA and NEON RACING (space-frontier
+# stays template #1, blockworld #2, chess-arena #3, checkers-arena #4,
+# slither-arena #5, neon-racing #6, see installer/docs/COMPATIBILITY.md for
+# why ids can't be numeric).
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -30,13 +30,13 @@ fi
 assert_success "manifest.json is valid JSON" jq empty "$MANIFEST"
 
 template_count=$(jq '.templates | length' "$MANIFEST")
-assert_eq "$template_count" "5" "manifest lists exactly 5 templates"
+assert_eq "$template_count" "6" "manifest lists exactly 6 templates"
 
 # Expected order is load-bearing (requirement: space-frontier #1, blockworld
-# #2, chess-arena #3, checkers-arena #4, slither-arena #5) - driven by an
-# array so adding a 6th template later only touches this one line, not N
-# near-duplicate blocks.
-expected_ids=(space-frontier blockworld chess-arena checkers-arena slither-arena)
+# #2, chess-arena #3, checkers-arena #4, slither-arena #5, neon-racing #6) -
+# driven by an array so adding a 7th template later only touches this one
+# line, not N near-duplicate blocks.
+expected_ids=(space-frontier blockworld chess-arena checkers-arena slither-arena neon-racing)
 declare -A tpl_path
 for i in "${!expected_ids[@]}"; do
     id_at_index=$(jq -r ".templates[$i].id" "$MANIFEST")
@@ -60,6 +60,7 @@ path2="${tpl_path[blockworld]}"
 path3="${tpl_path[chess-arena]}"
 path4="${tpl_path[checkers-arena]}"
 path5="${tpl_path[slither-arena]}"
+path6="${tpl_path[neon-racing]}"
 
 suite "blockworld — third-party attribution and branding"
 
@@ -180,6 +181,40 @@ assert_success "slither-arena ships at least 12 skins" bash -c '[ "$1" -ge 12 ]'
 # archetypes, and respawn, not just a visual mockup.
 for fn in "gridQueryNear" "rebuildGrid" "checkHeadCollision" "BOOST_DRAIN_PER_SEC" "aiThink" "cautious" "aggressive" "explorer" "respawnBot" "dropOrbTrail"; do
     assert_success "slither-arena/index.html engine references '$fn'" grep -qF "$fn" "$SLITHER_DIR/index.html"
+done
+
+suite "neon-racing — self-contained, own physics/AI engine, 5 tracks, 8 cars, demo sections"
+
+NEON_DIR="$ROOT_DIR/$path6"
+assert_success "neon-racing/index.html has its own NEON RACING title" \
+    grep -q "<title>NEON RACING" "$NEON_DIR/index.html"
+
+assert_failure "neon-racing/index.html has no external <script src=...> (no CDN dependency)" \
+    grep -qE '<script[^>]+src=' "$NEON_DIR/index.html"
+assert_failure "neon-racing/index.html has no absolute '/'-rooted src= or href=" \
+    grep -qE '(src|href)="/[^/]' "$NEON_DIR/index.html"
+assert_failure "neon-racing has no package.json / node_modules (static site, no Node backend)" \
+    bash -c "[ -f '$NEON_DIR/package.json' ] || [ -d '$NEON_DIR/node_modules' ]"
+
+for section in "view-garage" "view-leaderboard" "view-statistics" "view-news" "view-settings" "view-profile"; do
+    assert_success "neon-racing/index.html has a '$section' section" grep -q "id=\"$section\"" "$NEON_DIR/index.html"
+done
+neon_badges=$(grep -o 'badge-demo' "$NEON_DIR/index.html" | wc -l | tr -d ' ')
+assert_success "Leaderboard/News are marked DEMO DATA (several badges present)" \
+    bash -c '[ "$1" -ge 2 ]' _ "$neon_badges"
+
+# At least 5 tracks and 8 cars, as required.
+track_count=$(grep -oE "makeTrack\(" "$NEON_DIR/index.html" | wc -l | tr -d ' ')
+assert_success "neon-racing ships at least 5 tracks" bash -c '[ "$1" -ge 5 ]' _ "$track_count"
+for track in "NEON CITY" "DESERT RUN" "HARBOR CIRCUIT" "MOUNTAIN PASS" "NIGHT EXPRESS"; do
+    assert_success "neon-racing has track '$track'" grep -qF "$track" "$NEON_DIR/index.html"
+done
+car_count=$(grep -oE "id:'[a-z]+',\s*name:'[A-Za-z]+'" "$NEON_DIR/index.html" | wc -l | tr -d ' ')
+assert_success "neon-racing ships at least 8 cars" bash -c '[ "$1" -ge 8 ]' _ "$car_count"
+
+# Core physics/AI/economy mechanics must be implemented, not stubbed.
+for fn in "updateCarPhysics" "resolveTrackBoundary" "resolveCarCollision" "updateLapProgress" "aiDriveInput" "nearestTrackIndex" "DRIFT_SLIP_THRESHOLD" "saveGhost" "updateDriftScoring"; do
+    assert_success "neon-racing/index.html engine references '$fn'" grep -qF "$fn" "$NEON_DIR/index.html"
 done
 
 tests_summary_and_exit

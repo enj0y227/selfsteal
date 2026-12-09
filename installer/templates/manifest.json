@@ -41,6 +41,14 @@
       "path": "installer/templates/templates/slither-arena",
       "version": "1.0.0",
       "enabled": true
+    },
+    {
+      "id": "neon-racing",
+      "name": "🏎️ Neon Racing - Браузерная игра",
+      "description": "Аркадная гонка с видом сверху: собственная физика (занос, нитро, столкновения), 5 трасс, 8 машин и ИИ-соперники в режимах Quick Race/Time Attack/Drift Mode (single-file, Canvas 2D, собственный движок без сторонних библиотек)",
+      "path": "installer/templates/templates/neon-racing",
+      "version": "1.0.0",
+      "enabled": true
     }
   ]
 }
