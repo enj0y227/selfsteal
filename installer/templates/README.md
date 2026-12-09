@@ -13,11 +13,14 @@ installer/templates/
 ├── manifest.json          ← единственный файл, который читает установщик
 ├── README.md               ← этот файл (для людей)
 └── templates/
-    └── space-frontier/     ← production-сборка браузерной игры Space Frontier
+    ├── space-frontier/     ← production-сборка браузерной игры Space Frontier
+    │   ├── index.html
+    │   └── assets/
+    │       ├── index-*.js
+    │       └── index-*.css
+    └── blockworld/          ← браузерная voxel-песочница Blockworld (single-file)
         ├── index.html
-        └── assets/
-            ├── index-*.js
-            └── index-*.css
+        └── THIRD_PARTY.md   ← атрибуция движка (MIT, derived from Voxelcraft)
 ```
 
 Правило для содержимого внутри `templates/<any>/`: `index.html` — точка
@@ -37,6 +40,14 @@ installer/templates/
       "name": "🚀 Space Frontier - Браузерная игра",
       "description": "Производственная сборка браузерной мини-игры Space Frontier (Vite + TypeScript)",
       "path": "installer/templates/templates/space-frontier",
+      "version": "1.0.0",
+      "enabled": true
+    },
+    {
+      "id": "blockworld",
+      "name": "🧱 Blockworld - Браузерная игра",
+      "description": "Браузерная voxel-песочница: генерация мира, строительство, крафт и выживание (single-file, Three.js + JSZip, собственный брендинг)",
+      "path": "installer/templates/templates/blockworld",
       "version": "1.0.0",
       "enabled": true
     }
@@ -95,3 +106,18 @@ Vite + TypeScript) — браузерной мини-игры, разработ�
 `download_template()`'s комментарий в `selfsteal.sh`), а не тихим
 фоллбэком — это известный, пока не устранённый разрыв, см.
 `installer/docs/COMPATIBILITY.md` §"Случайный выбор шаблонов".
+
+## Происхождение шаблона `blockworld`
+
+Самостоятельный single-file браузерный voxel-sandbox (генерация мира,
+перемещение, строительство/разрушение блоков, инвентарь, крафт, выживание).
+Движок — доработанная версия open-source проекта
+[Voxelcraft](https://github.com/bridge-mind/voxelcraft) (MIT, автор
+BridgeMind); полный текст лицензии и атрибуция — в
+`templates/blockworld/THIRD_PARTY.md`, его нельзя удалять при копировании
+шаблона. Оформление (название, логотип, палитра, тексты, разделы News/
+Servers/Statistics) — собственное, без брендинга Minecraft. Зависимости
+(Three.js r128, JSZip 3.10.1) грузятся с `cdnjs.cloudflare.com`; своего
+backend нет. Протестировано вручную в реальном Chromium (генерация мира,
+управление, добыча/постройка блоков, инвентарь, сохранение/загрузка через
+`localStorage`) — см. отчёт в PR/коммите, добавляющем этот шаблон.

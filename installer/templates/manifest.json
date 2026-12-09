@@ -9,6 +9,14 @@
       "path": "installer/templates/templates/space-frontier",
       "version": "1.0.0",
       "enabled": true
+    },
+    {
+      "id": "blockworld",
+      "name": "🧱 Blockworld - Браузерная игра",
+      "description": "Браузерная voxel-песочница: генерация мира, строительство, крафт и выживание (single-file, Three.js + JSZip, собственный брендинг)",
+      "path": "installer/templates/templates/blockworld",
+      "version": "1.0.0",
+      "enabled": true
     }
   ]
 }

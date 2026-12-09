@@ -10,9 +10,9 @@
 #     run has none, so nothing was ever installed for future runs)
 #   - "installer/lib/caddy_generator.sh not found alongside this script"
 #     -> fell back to the legacy inline Caddy generator
-#   - the legacy numeric random pick won (Convertit) instead of the
-#     manifest's only entry (space-frontier) — the default template pick
-#     never consulted the manifest at all
+#   - the legacy numeric random pick won (Convertit) instead of a real
+#     manifest entry (space-frontier/blockworld) — the default template
+#     pick never consulted the manifest at all
 #   - the download then failed with "mkdir: No such file or directory" /
 #     "Failed to create directory: assets" (a stale-cwd bug in
 #     download_via_git left the shell sitting inside a directory it had
@@ -58,9 +58,10 @@ trap cleanup EXIT
 
 # --- Build a real git repo standing in for github.com/enj0y227/selfsteal,
 #     from THIS project's own current tree: selfsteal.sh + installer/,
-#     manifest included, exactly as it is right now (space-frontier only,
-#     per this task — whatever it is, this test follows it rather than
-#     hardcoding a duplicate copy that could drift out of sync). ---------
+#     manifest included, exactly as it is right now (space-frontier +
+#     blockworld, in that order — whatever it is, this test follows it
+#     rather than hardcoding a duplicate copy that could drift out of
+#     sync). ---------
 REPO_DIR="$WORK_ROOT/repo"
 mkdir -p "$REPO_DIR"
 cp "$ROOT_DIR/selfsteal.sh" "$REPO_DIR/selfsteal.sh"
@@ -130,7 +131,7 @@ assert_contains "$bootstrap_out" "AFTER_TEMPLATE_LOADER_AVAILABLE=true" \
 assert_contains "$bootstrap_out" "AFTER_CADDY_GENERATOR_AVAILABLE=true" \
     "...and the Caddy generator too"
 
-suite "Scenario: end-to-end — first install picks SPACE FRONTIER and downloads it cleanly (requirements #2-#6)"
+suite "Scenario: end-to-end — first install picks a manifest template (space-frontier or blockworld) and downloads it cleanly (requirements #2-#6)"
 HTML_DIR_TEST="$WORK_ROOT/html"
 mkdir -p "$HTML_DIR_TEST"
 e2e_out=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
@@ -160,13 +161,16 @@ e2e_out=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
     echo "DOWNLOAD_EXIT=$?"
 ' 2>&1)
 
-assert_contains "$e2e_out" "SELECTED_ID=space-frontier" \
-    "the first-install random pick is space-frontier — the manifest catalog's only (and now primary) entry, not a legacy numeric id like Convertit"
+e2e_selected="$(grep -o 'SELECTED_ID=.*' <<< "$e2e_out" | head -1 | cut -d= -f2)"
+assert_success "the first-install random pick is a real manifest id (space-frontier or blockworld), not a legacy numeric id like Convertit" \
+    bash -c '[ "$1" = "space-frontier" ] || [ "$1" = "blockworld" ]' _ "$e2e_selected"
 assert_contains "$e2e_out" "DOWNLOAD_EXIT=0" "download_selected_template succeeds for the picked template"
 
 file_count="$(find "$HTML_DIR_TEST" -type f | wc -l | tr -d ' ')"
-assert_eq "$file_count" "3" \
-    "exactly 3 files were installed (index.html + 2 assets) — matches the real space-frontier build, no 'mkdir: No such file or directory' partial failure"
+expected_file_count=3
+[ "$e2e_selected" = "blockworld" ] && expected_file_count=2
+assert_eq "$file_count" "$expected_file_count" \
+    "the right number of files was installed for whichever template was picked (space-frontier: index.html + 2 assets; blockworld: index.html + THIRD_PARTY.md) — no 'mkdir: No such file or directory' partial failure"
 assert_file_exists "$HTML_DIR_TEST/index.html" "index.html landed in HTML_DIR"
 assert_not_contains "$(cat "$HTML_DIR_TEST/index.html" 2>/dev/null)" "Service Ready" \
     "no fallback/placeholder page (create_fallback_html's marker text) was installed in place of the real template"
@@ -231,7 +235,7 @@ assert_contains "$(cat "$ROLLBACK_TARGET/lib/template_loader.sh" 2>/dev/null)" "
 assert_contains "$(cat "$ROLLBACK_TARGET/lib/caddy_generator.sh" 2>/dev/null)" "OLD-GOOD-MARKER" \
     "...on both files, not just one"
 
-suite "Scenario: repeated run — a second install, back to back, still picks SPACE FRONTIER (requirement #7)"
+suite "Scenario: repeated run — a second install, back to back, still picks a real manifest template (requirement #7)"
 REPEAT_HTML_DIR="$WORK_ROOT/html-repeat"
 mkdir -p "$REPEAT_HTML_DIR"
 repeat_out=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
@@ -253,12 +257,16 @@ repeat_out=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
         echo "RUN${run}_ID=$selected_template"
     done
 ' 2>&1)
-assert_contains "$repeat_out" "RUN1_ID=space-frontier" "first run of a repeated install picks space-frontier"
-assert_contains "$repeat_out" "RUN2_ID=space-frontier" "second (repeated) run also picks space-frontier — no legacy drift on re-run"
+run1_id="$(grep -o 'RUN1_ID=.*' <<< "$repeat_out" | head -1 | cut -d= -f2)"
+run2_id="$(grep -o 'RUN2_ID=.*' <<< "$repeat_out" | head -1 | cut -d= -f2)"
+assert_success "first run of a repeated install picks a real manifest template (space-frontier or blockworld)" \
+    bash -c '[ "$1" = "space-frontier" ] || [ "$1" = "blockworld" ]' _ "$run1_id"
+assert_success "second (repeated) run also picks a real manifest template — no legacy drift on re-run" \
+    bash -c '[ "$1" = "space-frontier" ] || [ "$1" = "blockworld" ]' _ "$run2_id"
 assert_not_contains "$repeat_out" "RUN1_ID=1" "run 1 is never legacy id '1' (10gag)"
 assert_not_contains "$repeat_out" "RUN2_ID=3" "run 2 is never legacy id '3' (Convertit)"
 
-suite "Scenario: template_command's interactive menu — 'r' (Random Template) installs SPACE FRONTIER, never a legacy id (requirement #3, #7)"
+suite "Scenario: template_command's interactive menu — 'r' (Random Template) installs a real manifest template, never a legacy id (requirement #3, #7)"
 TMPL_APP_DIR="$WORK_ROOT/app-tmpl-r"
 TMPL_HTML_DIR="$TMPL_APP_DIR/html"
 mkdir -p "$TMPL_HTML_DIR"
@@ -295,8 +303,8 @@ assert_not_contains "$r_menu_out" "Встроенные шаблоны" "the men
 assert_contains "$r_menu_out" "LEGACY_DOWNLOAD_CALLED=false" \
     "picking 'r' (Random Template) from the real interactive menu never calls the legacy download_template()"
 r_menu_file_count="$(find "$TMPL_HTML_DIR" -type f 2>/dev/null | wc -l | tr -d ' ')"
-assert_eq "$r_menu_file_count" "3" \
-    "'r' installed the real space-frontier build (3 files) through the actual menu, not a placeholder"
+assert_success "'r' installed a real template's full file set through the actual menu, not a placeholder (2 files for blockworld, 3 for space-frontier)" \
+    bash -c '[ "$1" = "2" ] || [ "$1" = "3" ]' _ "$r_menu_file_count"
 assert_file_exists "$TMPL_HTML_DIR/index.html" "index.html landed via the real 'r' menu flow"
 
 suite "Scenario: template_command's interactive menu — typing '1' selects and installs SPACE FRONTIER (display numbering)"
@@ -329,7 +337,7 @@ num_menu_out=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
     echo "LEGACY_DOWNLOAD_CALLED=$LEGACY_DOWNLOAD_CALLED"
 ' 2>&1)
 assert_contains "$num_menu_out" "1)" \
-    "the menu prints the manifest's only entry as display number '1)', not its real id"
+    "the menu prints space-frontier (manifest entry #1) as display number '1)', not its real id"
 assert_not_contains "$num_menu_out" "space-frontier)" \
     "...and it does NOT print the raw manifest id as the menu key"
 assert_contains "$num_menu_out" "LEGACY_DOWNLOAD_CALLED=false" \
@@ -338,6 +346,47 @@ num_menu_file_count="$(find "$TMPL_HTML_DIR_NUM" -type f 2>/dev/null | wc -l | t
 assert_eq "$num_menu_file_count" "3" \
     "typing '1' installed the real space-frontier build (3 files) via its display number"
 assert_file_exists "$TMPL_HTML_DIR_NUM/index.html" "index.html landed via the real '1' menu flow"
+
+suite "Scenario: template_command's interactive menu — typing '2' selects and installs BLOCKWORLD (display numbering)"
+TMPL_APP_DIR_NUM2="$WORK_ROOT/app-tmpl-num2"
+TMPL_HTML_DIR_NUM2="$TMPL_APP_DIR_NUM2/html"
+mkdir -p "$TMPL_HTML_DIR_NUM2"
+num_menu_out2=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
+    TEMPLATES_GIT_URL="$REPO_DIR" \
+    TEMPLATES_RAW_BASE_URL="$(_to_file_url "$REPO_DIR")" \
+    TEMPLATES_CACHE_DIR="$WORK_ROOT/tpl-cache-nummenu2" \
+    bash -c '
+    set -- help
+    source "'"$BARE_SCRIPT"'" >/dev/null 2>&1
+    set +e
+    check_running_as_root() { return 0; }
+    docker() {
+        case "$1" in
+            --version) return 0 ;;
+            compose) return 0 ;;
+        esac
+        return 0
+    }
+    APP_DIR="'"$TMPL_APP_DIR_NUM2"'"
+    HTML_DIR="'"$TMPL_HTML_DIR_NUM2"'"
+    WEB_SERVER="caddy"
+    RANDOMIZE_TEMPLATE=false
+    LEGACY_DOWNLOAD_CALLED=false
+    download_template() { LEGACY_DOWNLOAD_CALLED=true; return 1; }
+    printf "2\n\n0\n" | template_command
+    echo "LEGACY_DOWNLOAD_CALLED=$LEGACY_DOWNLOAD_CALLED"
+' 2>&1)
+assert_contains "$num_menu_out2" "2)" \
+    "the menu prints blockworld (manifest entry #2) as display number '2)', not its real id"
+assert_not_contains "$num_menu_out2" "blockworld)" \
+    "...and it does NOT print the raw manifest id as the menu key"
+assert_contains "$num_menu_out2" "LEGACY_DOWNLOAD_CALLED=false" \
+    "typing '2' never reaches the legacy download_template()"
+num_menu_file_count2="$(find "$TMPL_HTML_DIR_NUM2" -type f 2>/dev/null | wc -l | tr -d ' ')"
+assert_eq "$num_menu_file_count2" "2" \
+    "typing '2' installed the real blockworld build (index.html + THIRD_PARTY.md) via its display number"
+assert_file_exists "$TMPL_HTML_DIR_NUM2/index.html" "index.html landed via the real '2' menu flow"
+assert_file_exists "$TMPL_HTML_DIR_NUM2/THIRD_PARTY.md" "THIRD_PARTY.md landed via the real '2' menu flow (attribution preserved)"
 
 suite "Scenario: template_command's interactive menu — a legacy numeric id (e.g. '5') is no longer a valid menu choice (requirement #2)"
 TMPL_APP_DIR2="$WORK_ROOT/app-tmpl-legacy"
