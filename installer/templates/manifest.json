@@ -1,0 +1,14 @@
+{
+  "manifest_version": 1,
+  "updated_at": "2026-12-09T00:00:00Z",
+  "templates": [
+    {
+      "id": "space-frontier",
+      "name": "🚀 Space Frontier - Браузерная игра",
+      "description": "Производственная сборка браузерной мини-игры Space Frontier (Vite + TypeScript)",
+      "path": "installer/templates/templates/space-frontier",
+      "version": "1.0.0",
+      "enabled": true
+    }
+  ]
+}

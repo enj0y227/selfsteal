@@ -1,0 +1,89 @@
+# Selfsteal Templates
+
+Каталог decoy-шаблонов, которые `selfsteal.sh` может установить как
+"маскировочный" сайт поверх Reality/Caddy. Эта папка (`installer/templates/`)
+и есть то, на что по умолчанию указывает загрузчик шаблонов
+(`installer/lib/template_loader.sh`) — репозиторий `enj0y227/selfsteal` сам
+является и установщиком, и репозиторием своих шаблонов.
+
+## Структура
+
+```
+installer/templates/
+├── manifest.json          ← единственный файл, который читает установщик
+├── README.md               ← этот файл (для людей)
+└── templates/
+    └── space-frontier/     ← production-сборка браузерной игры Space Frontier
+        ├── index.html
+        └── assets/
+            ├── index-*.js
+            └── index-*.css
+```
+
+Правило для содержимого внутри `templates/<any>/`: `index.html` — точка
+входа, которую отдаёт веб-сервер; остальная структура (`assets/`, иконки,
+манифесты) — произвольная, загрузчик копирует поддерево `path` целиком,
+рекурсивно.
+
+## Формат `manifest.json`
+
+```json
+{
+  "manifest_version": 1,
+  "updated_at": "2026-12-09T00:00:00Z",
+  "templates": [
+    {
+      "id": "space-frontier",
+      "name": "🚀 Space Frontier - Браузерная игра",
+      "description": "Производственная сборка браузерной мини-игры Space Frontier (Vite + TypeScript)",
+      "path": "installer/templates/templates/space-frontier",
+      "version": "1.0.0",
+      "enabled": true
+    }
+  ]
+}
+```
+
+| Поле | Обязательно | Правило |
+|---|---|---|
+| `id` | да | `A-Za-z0-9 _ . -`, не начинается со спец-символа, **не может состоять только из цифр** (зарезервировано под легаси `--template 1-11`, см. `installer/docs/COMPATIBILITY.md`) |
+| `name` | да | Человекочитаемое имя для меню |
+| `description` | да | Одна строка описания |
+| `path` | да | Путь **от корня репозитория** (не от `installer/templates/`!) до папки шаблона. Без `..`, без ведущего `/` |
+| `version` | да | Любая стабильная строка. Смена версии инвалидирует локальный кэш шаблона на серверах пользователей — используйте при правке содержимого существующего `id` |
+| `enabled` | да | `true`/`false`. `false` — шаблон скрыт из меню, но файлы остаются в репозитории |
+| `preview` | нет | Путь или URL до картинки-превью (пока не используется загрузчиком) |
+
+## Как добавить новый шаблон
+
+1. Создайте `installer/templates/templates/<ваш-id>/` и положите туда
+   `index.html` + всё, что он подключает.
+2. Добавьте объект в массив `templates` в `manifest.json` со всеми
+   обязательными полями из таблицы выше.
+3. Закоммитьте и запушьте в ветку `main`.
+4. Готово — `selfsteal template` увидит новый шаблон при следующем
+   обновлении кэша манифеста (или сразу — `--refresh-templates`).
+   **Никаких изменений в `selfsteal.sh` не требуется.**
+
+## Проверка перед пушем
+
+```bash
+jq empty installer/templates/manifest.json
+jq '.templates[] | select(.enabled == true) | .id' installer/templates/manifest.json
+```
+
+## Происхождение шаблона `space-frontier`
+
+Production-сборка (`npm run build`, т.е. `tsc --noEmit && vite build`) из
+собственного проекта Space Frontier (`package.json` → `space-frontier`,
+Vite + TypeScript) — браузерной мини-игры, разработанной в этом же
+рабочем каталоге. Используется как decoy-контент вместо текстового
+шаблона: та же статическая HTML/JS/CSS выдача, но интерактивная. Vite
+собирает её с `base: './'`, поэтому все пути к `assets/` в `index.html`
+относительные и не зависят от того, под каким путём сервер её раздаёт.
+
+Все 11 шаблонов исходного legacy-реестра (`10gag`, `convertit`,
+`converter`, `downloader`, `filecloud`, `games-site`, `modmanager`,
+`speedtest`, `YouTube`, `503-1`, `503-2`) в этот репозиторий **не**
+перенесены — `--template 1`..`11` продолжают работать через старый
+легаси-путь (`download_template`/`TEMPLATE_FOLDERS`), не через манифест.

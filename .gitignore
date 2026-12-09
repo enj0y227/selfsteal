@@ -1,0 +1,11 @@
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Local test artifacts (run_tests.sh / integration tests work under system temp,
+# but guard against anything accidentally dropped in-tree)
+*.bak
+*.log
+/tmp/

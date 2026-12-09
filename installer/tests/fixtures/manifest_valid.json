@@ -1,0 +1,30 @@
+{
+  "manifest_version": 1,
+  "templates": [
+    {
+      "id": "fixture-one",
+      "name": "Fixture One",
+      "description": "First fixture template",
+      "path": "templates/fixture-one",
+      "version": "1.0.0",
+      "enabled": true
+    },
+    {
+      "id": "fixture-two",
+      "name": "Fixture Two",
+      "description": "Second fixture template",
+      "path": "templates/fixture-two",
+      "version": "2.0.0",
+      "preview": "templates/fixture-two/preview.png",
+      "enabled": true
+    },
+    {
+      "id": "fixture-disabled",
+      "name": "Fixture Disabled",
+      "description": "Disabled fixture, must not appear in tpl_list",
+      "path": "templates/fixture-disabled",
+      "version": "1.0.0",
+      "enabled": false
+    }
+  ]
+}

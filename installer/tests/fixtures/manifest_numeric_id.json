@@ -1,0 +1,13 @@
+{
+  "manifest_version": 1,
+  "templates": [
+    {
+      "id": "11",
+      "name": "Colliding With Legacy Numeric Selector",
+      "description": "A manifest must never publish a purely numeric id — it would be ambiguous with the old --template <1-11> interface.",
+      "path": "templates/fixture-one",
+      "version": "1.0.0",
+      "enabled": true
+    }
+  ]
+}

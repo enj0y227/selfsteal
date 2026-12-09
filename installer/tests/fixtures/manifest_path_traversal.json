@@ -1,0 +1,21 @@
+{
+  "manifest_version": 1,
+  "templates": [
+    {
+      "id": "fixture-evil",
+      "name": "Fixture Evil",
+      "description": "Attempts path traversal via ../",
+      "path": "../../etc",
+      "version": "1.0.0",
+      "enabled": true
+    },
+    {
+      "id": "../fixture-evil-id",
+      "name": "Fixture Evil Id",
+      "description": "Attempts path traversal via the id field",
+      "path": "templates/fixture-evil-id",
+      "version": "1.0.0",
+      "enabled": true
+    }
+  ]
+}

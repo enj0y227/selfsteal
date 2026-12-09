@@ -1,0 +1,12 @@
+{
+  "manifest_version": 1,
+  "templates": [
+    {
+      "id": "fixture-broken",
+      "name": "Fixture Broken",
+      "path": "templates/fixture-broken",
+      "version": "1.0.0",
+      "enabled": true
+    }
+  ]
+}

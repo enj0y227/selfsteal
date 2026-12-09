@@ -1,0 +1,14 @@
+{
+  "sha": "fixture",
+  "tree": [
+    { "path": "manifest.json", "type": "blob" },
+    { "path": "templates", "type": "tree" },
+    { "path": "templates/fixture-one", "type": "tree" },
+    { "path": "templates/fixture-one/index.html", "type": "blob" },
+    { "path": "templates/fixture-two", "type": "tree" },
+    { "path": "templates/fixture-two/index.html", "type": "blob" },
+    { "path": "templates/fixture-two/assets", "type": "tree" },
+    { "path": "templates/fixture-two/assets/style.css", "type": "blob" }
+  ],
+  "truncated": false
+}
