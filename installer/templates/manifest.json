@@ -33,6 +33,14 @@
       "path": "installer/templates/templates/checkers-arena",
       "version": "1.0.0",
       "enabled": true
+    },
+    {
+      "id": "slither-arena",
+      "name": "🐍 Slither Arena - Браузерная игра",
+      "description": "Динамическая аркада с видом сверху: светящийся червь растёт, собирая энергосферы, и соревнуется с 20-40 ИИ-ботами (три типа поведения) на большой арене (single-file, Canvas 2D, собственный движок без сторонних библиотек)",
+      "path": "installer/templates/templates/slither-arena",
+      "version": "1.0.0",
+      "enabled": true
     }
   ]
 }

@@ -4,9 +4,10 @@
 # Unlike test_template_loader.sh / test_integration_local_repo.sh, this suite
 # does not use a fixture repo - it checks the actual content that end users
 # will fetch, specifically the ordering and shape added for BLOCKWORLD,
-# CHESS ARENA and CHECKERS ARENA (space-frontier stays template #1,
-# blockworld #2, chess-arena #3, checkers-arena #4, see
-# installer/docs/COMPATIBILITY.md for why ids can't be numeric).
+# CHESS ARENA, CHECKERS ARENA and SLITHER ARENA (space-frontier stays
+# template #1, blockworld #2, chess-arena #3, checkers-arena #4,
+# slither-arena #5, see installer/docs/COMPATIBILITY.md for why ids can't be
+# numeric).
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,12 +30,13 @@ fi
 assert_success "manifest.json is valid JSON" jq empty "$MANIFEST"
 
 template_count=$(jq '.templates | length' "$MANIFEST")
-assert_eq "$template_count" "4" "manifest lists exactly 4 templates"
+assert_eq "$template_count" "5" "manifest lists exactly 5 templates"
 
 # Expected order is load-bearing (requirement: space-frontier #1, blockworld
-# #2, chess-arena #3, checkers-arena #4) - driven by an array so adding a
-# 5th template later only touches this one line, not N near-duplicate blocks.
-expected_ids=(space-frontier blockworld chess-arena checkers-arena)
+# #2, chess-arena #3, checkers-arena #4, slither-arena #5) - driven by an
+# array so adding a 6th template later only touches this one line, not N
+# near-duplicate blocks.
+expected_ids=(space-frontier blockworld chess-arena checkers-arena slither-arena)
 declare -A tpl_path
 for i in "${!expected_ids[@]}"; do
     id_at_index=$(jq -r ".templates[$i].id" "$MANIFEST")
@@ -57,6 +59,7 @@ done
 path2="${tpl_path[blockworld]}"
 path3="${tpl_path[chess-arena]}"
 path4="${tpl_path[checkers-arena]}"
+path5="${tpl_path[slither-arena]}"
 
 suite "blockworld — third-party attribution and branding"
 
@@ -143,6 +146,40 @@ assert_success "Online/Tournaments/Leaderboard/News are marked DEMO DATA (severa
 # multi-jump continuation, promotion, and the (non-chess) "no moves = loss".
 for fn in "mandatory capture" "captureOptionsFor" "expandCaptureSequences" "hasFurtherCapture" "no legal moves" "no pieces left" "threefold repetition"; do
     assert_success "checkers-arena/index.html engine references '$fn'" grep -qF "$fn" "$CHECKERS_DIR/index.html"
+done
+
+suite "slither-arena — self-contained, own engine, bot AI, demo sections"
+
+SLITHER_DIR="$ROOT_DIR/$path5"
+assert_success "slither-arena/index.html has its own SLITHER ARENA title" \
+    grep -q "<title>SLITHER ARENA" "$SLITHER_DIR/index.html"
+
+# Single self-contained file, no build step, no backend, no CDN/network
+# dependency at all - same "static, zero-dependency" bar as the other
+# from-scratch game templates in this repo.
+assert_failure "slither-arena/index.html has no external <script src=...> (no CDN dependency)" \
+    grep -qE '<script[^>]+src=' "$SLITHER_DIR/index.html"
+assert_failure "slither-arena/index.html has no absolute '/'-rooted src= or href=" \
+    grep -qE '(src|href)="/[^/]' "$SLITHER_DIR/index.html"
+assert_failure "slither-arena has no package.json / node_modules (static site, no Node backend)" \
+    bash -c "[ -f '$SLITHER_DIR/package.json' ] || [ -d '$SLITHER_DIR/node_modules' ]"
+
+for section in "view-skins" "view-leaderboard" "view-statistics" "view-news" "view-settings" "view-profile"; do
+    assert_success "slither-arena/index.html has a '$section' section" grep -q "id=\"$section\"" "$SLITHER_DIR/index.html"
+done
+slither_badges=$(grep -o 'badge-demo' "$SLITHER_DIR/index.html" | wc -l | tr -d ' ')
+assert_success "Leaderboard/News are marked DEMO DATA (several badges present)" \
+    bash -c '[ "$1" -ge 2 ]' _ "$slither_badges"
+
+# At least 12 distinct skins, as required.
+skin_count=$(grep -oE "name:\s*'[^']+'" "$SLITHER_DIR/index.html" | wc -l | tr -d ' ')
+assert_success "slither-arena ships at least 12 skins" bash -c '[ "$1" -ge 12 ]' _ "$skin_count"
+
+# Core arena mechanics must be implemented in the engine, not stubbed -
+# spatial-grid collision acceleration, mandatory growth/boost mechanics, bot
+# archetypes, and respawn, not just a visual mockup.
+for fn in "gridQueryNear" "rebuildGrid" "checkHeadCollision" "BOOST_DRAIN_PER_SEC" "aiThink" "cautious" "aggressive" "explorer" "respawnBot" "dropOrbTrail"; do
+    assert_success "slither-arena/index.html engine references '$fn'" grep -qF "$fn" "$SLITHER_DIR/index.html"
 done
 
 tests_summary_and_exit

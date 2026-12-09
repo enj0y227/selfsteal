@@ -1,0 +1,1212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>SLITHER ARENA</title>
+<!--
+  ============================================================================
+  SLITHER ARENA — a single-file browser top-down "growing worm" arena game,
+  written from scratch for this project. Own physics (path-based smooth
+  body-following, no third-party game engine), own spatial-grid collision
+  system, own bot AI (three distinct behavioural archetypes), own Canvas 2D
+  rendering and UI/CSS. Inspired by the general genre of "collect orbs, grow,
+  avoid other worms' bodies" arena games, but no code, art, or interface was
+  copied from any existing game — naming, visuals, layout and mechanics below
+  are original to this project.
+  No build step, no backend, no required network/CDN dependency.
+  ----------------------------------------------------------------------------
+  Table of contents (search for the ==== banners):
+    1.  Constants & small helpers
+    2.  Skins (12+ gradient presets)
+    3.  Spatial hash grid (collision/query acceleration)
+    4.  World state: arena, food, worms
+    5.  Worm entity: path-based body, growth, boost
+    6.  Collision detection (grid-accelerated, not O(n^2))
+    7.  Bot AI (cautious / aggressive / explorer archetypes)
+    8.  Game loop (fixed-step update, decoupled from rendering)
+    9.  Camera + rendering (Canvas 2D, viewport culling)
+    10. Input (mouse, touch, WASD, boost)
+    11. UI controller (views, HUD, leaderboard, death/results, profile/stats)
+    12. Demo sections (Leaderboard/Statistics/News/Settings — DEMO DATA)
+    13. Boot
+  ============================================================================
+-->
+<style>
+  :root{
+    --bg-0:#07080c;
+    --bg-1:#0d0f16;
+    --bg-2:#14161f;
+    --bg-3:#1b1e2a;
+    --line:#2a2e3d;
+    --text:#e9ecf5;
+    --text-dim:#8891a6;
+    --cyan:#4df0ff;
+    --cyan-dim:#1f8fa3;
+    --magenta:#ff4dd8;
+    --gold:#ffcf4d;
+    --red:#ff4d6a;
+    --radius:10px;
+    --shadow: 0 10px 34px rgba(0,0,0,0.55);
+    font-size:16px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;width:100%;height:100%;background:var(--bg-0);overflow:hidden;}
+  body{
+    font-family:"Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+    color:var(--text);
+  }
+  button{font-family:inherit;}
+  .hidden{display:none !important;}
+  ::selection{background:var(--cyan-dim);color:#fff;}
+
+  #gameCanvas{position:fixed;inset:0;width:100%;height:100%;display:block;background:var(--bg-0);touch-action:none;}
+
+  /* ---------- top bar (menu views only, hidden during match) ---------- */
+  #topbar{
+    position:relative;z-index:30;display:flex;align-items:center;justify-content:space-between;
+    padding:10px 18px;border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg, rgba(255,255,255,0.03), transparent);
+  }
+  #brand{display:flex;align-items:center;gap:10px;cursor:pointer;}
+  #brand .mark{
+    width:30px;height:30px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #c6fbff, var(--cyan) 55%, var(--magenta) 100%);
+    box-shadow:0 0 14px rgba(77,240,255,0.55);
+  }
+  #brand .name{font-size:18px;letter-spacing:2.5px;font-weight:800;}
+  #brand .name b{color:var(--cyan);}
+  nav#toplinks{display:flex;gap:4px;flex-wrap:wrap;}
+  nav#toplinks button{
+    background:transparent;border:1px solid transparent;color:var(--text-dim);
+    padding:7px 12px;border-radius:7px;cursor:pointer;font-size:13px;letter-spacing:.3px;transition:all .15s;
+  }
+  nav#toplinks button:hover{color:var(--text);background:var(--bg-2);border-color:var(--line);}
+  nav#toplinks button.active{color:var(--cyan);border-color:var(--cyan-dim);background:rgba(77,240,255,0.08);}
+  @media (max-width: 700px){
+    #topbar{flex-wrap:wrap;gap:8px;padding:10px 12px;}
+    nav#toplinks{flex-wrap:nowrap;overflow-x:auto;width:100%;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
+    nav#toplinks::-webkit-scrollbar{display:none;}
+    nav#toplinks button{flex:0 0 auto;white-space:nowrap;}
+  }
+
+  #uiRoot{position:fixed;inset:0;z-index:20;pointer-events:none;display:flex;flex-direction:column;}
+  #uiRoot.menu-mode{pointer-events:auto;background:
+      radial-gradient(1200px 700px at 20% -10%, #121a2e 0%, transparent 60%),
+      radial-gradient(1000px 650px at 110% 10%, #241226 0%, transparent 55%),
+      var(--bg-0);
+      overflow-y:auto;}
+  #app{max-width:1200px;margin:0 auto;padding:22px 18px 60px;width:100%;}
+  .view{display:none;}
+  .view.active{display:block;}
+
+  .hero{text-align:center;padding:40px 16px 20px;}
+  .hero h1{
+    font-size:clamp(32px,6vw,56px);margin:0 0 6px;letter-spacing:2px;
+    background:linear-gradient(120deg, var(--cyan) 0%, #fff 45%, var(--magenta) 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    text-shadow:0 2px 30px rgba(77,240,255,0.18);
+  }
+  .hero p{color:var(--text-dim);font-size:15.5px;margin:0 auto;max-width:560px;}
+
+  .panel{background:var(--bg-1);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);}
+  .section-title{
+    display:flex;align-items:center;gap:8px;font-size:13px;text-transform:uppercase;
+    letter-spacing:1.4px;color:var(--text-dim);margin:0 0 12px;font-weight:700;
+  }
+  .section-title .dot{width:7px;height:7px;border-radius:50%;background:var(--magenta);}
+
+  .btn{
+    border-radius:9px;border:1px solid var(--line);background:var(--bg-2);color:var(--text);
+    padding:12px 22px;font-size:14.5px;cursor:pointer;transition:all .15s;font-weight:700;letter-spacing:.3px;
+  }
+  .btn:hover{border-color:var(--cyan-dim);transform:translateY(-1px);box-shadow:0 6px 20px rgba(0,0,0,.45);}
+  .btn.primary{background:linear-gradient(135deg, var(--cyan), var(--cyan-dim));border-color:var(--cyan-dim);color:#021014;}
+  .btn.small{padding:7px 12px;font-size:13px;}
+
+  #startCard{max-width:460px;margin:0 auto;padding:24px;text-align:center;}
+  #nameInput{
+    width:100%;background:var(--bg-2);border:1px solid var(--line);color:var(--text);
+    padding:11px 12px;border-radius:9px;font-size:15px;margin:10px 0 16px;text-align:center;
+  }
+  #skinGrid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:18px;}
+  .skinSwatch{
+    aspect-ratio:1;border-radius:50%;cursor:pointer;border:2px solid transparent;
+    box-shadow:0 2px 8px rgba(0,0,0,.4);
+  }
+  .skinSwatch.sel{border-color:#fff;transform:scale(1.12);}
+
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-top:30px;}
+  .card{padding:20px;cursor:pointer;}
+  .card h3{margin:0 0 6px;font-size:16px;}
+  .card p{margin:0;color:var(--text-dim);font-size:13px;line-height:1.5;}
+  .card .icon{font-size:24px;margin-bottom:10px;}
+  .badge-demo{
+    display:inline-block;background:#2a1a3a;color:#e8b6ff;border:1px solid #5a2e7a;
+    font-size:10.5px;font-weight:700;letter-spacing:.4px;padding:2px 8px;border-radius:5px;vertical-align:middle;
+  }
+  .disclaimer{color:var(--text-dim);font-size:12.5px;background:var(--bg-2);border:1px dashed var(--line);border-radius:8px;padding:10px 12px;margin:10px 0 16px;}
+  table.demo-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px;}
+  table.demo-table th,table.demo-table td{border:1px solid var(--line);padding:7px 9px;text-align:left;}
+  table.demo-table th{background:rgba(77,240,255,0.08);color:var(--text-dim);font-weight:700;font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;}
+  .news-item{border-bottom:1px solid var(--line);padding:12px 0;}
+  .news-item:last-child{border-bottom:none;}
+  .news-item .d{color:var(--cyan);font-size:11.5px;}
+  .statGrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px;}
+  .stat{background:var(--bg-2);border:1px solid var(--line);border-radius:7px;padding:10px;text-align:center;}
+  .stat b{display:block;font-size:19px;color:var(--cyan);}
+  .stat span{font-size:11px;color:var(--text-dim);}
+  .toggleRow{display:flex;align-items:center;justify-content:space-between;padding:8px 0;font-size:13px;border-bottom:1px solid var(--line);}
+  .toggleRow:last-child{border-bottom:none;}
+  .switch{position:relative;width:40px;height:22px;background:var(--bg-3);border-radius:999px;cursor:pointer;border:1px solid var(--line);}
+  .switch i{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--text-dim);transition:all .15s;}
+  .switch.on{background:rgba(77,240,255,.18);border-color:var(--cyan-dim);}
+  .switch.on i{left:20px;background:var(--cyan);}
+
+  /* ---------- in-match HUD ---------- */
+  #hud{position:fixed;inset:0;z-index:25;pointer-events:none;}
+  #hud.hidden{display:none;}
+  #hudTop{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;}
+  #scorebox{
+    background:rgba(13,15,22,0.72);border:1px solid var(--line);border-radius:9px;padding:8px 14px;
+    font-size:13px;backdrop-filter:blur(4px);
+  }
+  #scorebox b{color:var(--cyan);font-size:17px;}
+  #leaderboard{
+    background:rgba(13,15,22,0.72);border:1px solid var(--line);border-radius:9px;padding:8px 12px;
+    font-size:12px;min-width:160px;backdrop-filter:blur(4px);
+  }
+  #leaderboard .lbRow{display:flex;justify-content:space-between;gap:10px;padding:2px 0;color:var(--text-dim);}
+  #leaderboard .lbRow.me{color:var(--cyan);font-weight:700;}
+  #hudBottom{position:absolute;bottom:14px;left:0;right:0;display:flex;justify-content:center;pointer-events:none;}
+  #pauseBtn{
+    order:1; flex:0 0 auto; align-self:flex-start; margin:0 auto;
+    background:rgba(13,15,22,0.72);border:1px solid var(--line);color:var(--text);border-radius:8px;
+    padding:6px 14px;font-size:13px;cursor:pointer;pointer-events:auto;backdrop-filter:blur(4px);
+  }
+  #scorebox{order:0;}
+  #leaderboard{order:2;}
+  @media (max-width: 560px){
+    /* Narrow phones: three flex items can't share one row without crowding
+       the game view, so the leaderboard wraps to its own line below the
+       score/pause row instead of overlapping either of them. */
+    #leaderboard{flex:1 1 100%; order:3;}
+  }
+  #boostHint{color:var(--text-dim);font-size:11.5px;background:rgba(13,15,22,0.6);padding:4px 10px;border-radius:7px;}
+
+  .modalOverlay{position:fixed;inset:0;background:rgba(4,5,8,0.72);display:flex;align-items:center;justify-content:center;z-index:200;padding:16px;}
+  .modalBox{background:var(--bg-1);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);max-width:480px;width:100%;padding:24px;text-align:center;}
+  .resultBig{font-size:26px;margin:4px 0 2px;color:var(--red);}
+  .resultSub{color:var(--text-dim);font-size:13.5px;margin-bottom:14px;}
+  .modalActions{display:flex;gap:10px;justify-content:center;margin-top:14px;flex-wrap:wrap;}
+
+  footer{text-align:center;color:var(--text-dim);font-size:12px;padding:30px 10px 10px;}
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<div id="uiRoot" class="menu-mode">
+  <div id="topbar">
+    <div id="brand" data-nav="home"><div class="mark"></div><div class="name">SLITHER <b>ARENA</b></div></div>
+    <nav id="toplinks">
+      <button data-nav="home">Play</button>
+      <button data-nav="skins">Skins</button>
+      <button data-nav="leaderboard">Leaderboard <span class="badge-demo">DEMO</span></button>
+      <button data-nav="statistics">Statistics</button>
+      <button data-nav="news">News <span class="badge-demo">DEMO</span></button>
+      <button data-nav="settings">Settings</button>
+      <button data-nav="profile">Profile</button>
+    </nav>
+  </div>
+
+  <div id="app">
+    <section class="view active" id="view-home">
+      <div class="hero">
+        <h1>SLITHER ARENA</h1>
+        <p>Grow a glowing worm, harvest energy orbs, and out-maneuver the arena's computer rivals. One life per run —
+        your trail becomes fuel for whoever survives you.</p>
+      </div>
+      <div id="startCard" class="panel">
+        <div class="section-title" style="justify-content:center;"><span class="dot"></span>Enter the Arena</div>
+        <input id="nameInput" placeholder="Your nickname" maxlength="16">
+        <div id="skinGrid"></div>
+        <button class="btn primary" id="btnPlay" style="width:100%;font-size:16px;padding:14px;">▶ PLAY</button>
+        <p style="color:var(--text-dim);font-size:11.5px;margin-top:12px;">Mouse / touch to steer, hold to boost. WASD
+        also works on desktop.</p>
+      </div>
+      <div class="cards">
+        <div class="card panel" data-nav="leaderboard"><div class="icon">🏆</div><h3>Leaderboard <span class="badge-demo">DEMO DATA</span></h3><p>Sample global ranking table. Handles are generic placeholders, not real players.</p></div>
+        <div class="card panel" data-nav="statistics"><div class="icon">📊</div><h3>Statistics</h3><p>Your personal best length, matches played, wins and more — stored locally on this device.</p></div>
+        <div class="card panel" data-nav="news"><div class="icon">📰</div><h3>News <span class="badge-demo">DEMO DATA</span></h3><p>Demo patch notes for this showcase build of Slither Arena.</p></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-skins">
+      <div class="hero" style="padding-top:20px;"><h1 style="font-size:32px;">SKINS</h1><p>12 original energy-worm finishes. Your pick is saved for next time.</p></div>
+      <div class="panel" style="padding:20px;max-width:560px;margin:0 auto;">
+        <div id="skinGridFull" style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;"></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-leaderboard">
+      <div class="panel" style="padding:22px;">
+        <div class="section-title"><span class="dot"></span>Leaderboard <span class="badge-demo">DEMO DATA</span></div>
+        <div class="disclaimer">This is a static, single-player showcase build. There is no matchmaking server — the
+        table below is illustrative sample data only, not real accounts or live matches.</div>
+        <table class="demo-table"><tr><th>#</th><th>Handle</th><th>Best Length</th><th>Record</th></tr>
+        <tr><td>1</td><td>Worm_A1 (sample)</td><td>4820</td><td>sample</td></tr>
+        <tr><td>2</td><td>Worm_B2 (sample)</td><td>4505</td><td>sample</td></tr>
+        <tr><td>3</td><td>Worm_C3 (sample)</td><td>4210</td><td>sample</td></tr>
+        <tr><td>4</td><td>Worm_D4 (sample)</td><td>3890</td><td>sample</td></tr>
+        <tr><td>5</td><td>Worm_E5 (sample)</td><td>3540</td><td>sample</td></tr></table>
+      </div>
+    </section>
+
+    <section class="view" id="view-statistics">
+      <div class="panel" style="padding:22px;max-width:480px;margin:0 auto;">
+        <div class="section-title"><span class="dot"></span>Your Statistics</div>
+        <div class="statGrid">
+          <div class="stat"><b id="statMatches">0</b><span>Matches</span></div>
+          <div class="stat"><b id="statWins">0</b><span>Survived Longest</span></div>
+          <div class="stat"><b id="statBest">0</b><span>Personal Best Length</span></div>
+          <div class="stat"><b id="statOrbs">0</b><span>Orbs Collected (total)</span></div>
+        </div>
+        <p style="color:var(--text-dim);font-size:12px;margin-top:14px;">Stored locally in this browser (localStorage) only.</p>
+      </div>
+    </section>
+
+    <section class="view" id="view-news">
+      <div class="panel" style="padding:22px;">
+        <div class="section-title"><span class="dot"></span>News <span class="badge-demo">DEMO DATA</span></div>
+        <div class="disclaimer">Sample patch notes for this showcase build, not a real changelog feed.</div>
+        <div class="news-item"><div class="d">Update 0.3 — demo</div>Bots now split into cautious, aggressive and explorer behaviour types, and aggressive bots will actively try to cut off longer worms.</div>
+        <div class="news-item"><div class="d">Update 0.2 — demo</div>Added a spatial grid for collision checks — the arena now stays smooth with 40 bots on screen.</div>
+        <div class="news-item"><div class="d">Update 0.1 — demo</div>Initial release of Slither Arena: 12 skins, mouse/touch/WASD controls, boost, and local profile stats.</div>
+      </div>
+    </section>
+
+    <section class="view" id="view-settings">
+      <div class="panel" style="padding:22px;max-width:480px;margin:0 auto;">
+        <div class="section-title"><span class="dot"></span>Settings</div>
+        <div class="toggleRow"><span>Show leaderboard during match</span><div class="switch on" id="toggleLB"><i></i></div></div>
+        <div class="toggleRow"><span>Screen shake on death</span><div class="switch on" id="toggleShake"><i></i></div></div>
+        <div class="toggleRow"><span>Bot count</span>
+          <select id="botCountSelect" style="background:var(--bg-2);border:1px solid var(--line);color:var(--text);border-radius:7px;padding:5px 8px;">
+            <option value="20">20</option><option value="30" selected>30</option><option value="40">40</option>
+          </select>
+        </div>
+        <p style="color:var(--text-dim);font-size:12px;margin-top:14px;">Settings and stats are stored locally only.</p>
+      </div>
+    </section>
+
+    <section class="view" id="view-profile">
+      <div class="panel" style="padding:22px;max-width:480px;margin:0 auto;">
+        <div class="section-title"><span class="dot"></span>Player Profile</div>
+        <input id="nameInput2" placeholder="Your nickname" maxlength="16">
+        <div class="statGrid">
+          <div class="stat"><b id="statMatches2">0</b><span>Matches</span></div>
+          <div class="stat"><b id="statBest2">0</b><span>Personal Best</span></div>
+        </div>
+        <button class="btn small" id="btnResetStats" style="margin-top:14px;">Reset local stats</button>
+      </div>
+    </section>
+  </div>
+  <footer>SLITHER ARENA — a self-contained demo build. Own engine &amp; UI, no third-party game code.</footer>
+</div>
+
+<div id="hud" class="hidden">
+  <div id="hudTop">
+    <div id="scorebox">Length <b id="hudLength">10</b><br>Rank <b id="hudRank">-/-</b></div>
+    <button id="pauseBtn">⏸ Pause</button>
+    <div id="leaderboard"><div class="section-title" style="margin-bottom:6px;font-size:11px;">TOP 10</div><div id="lbList"></div></div>
+  </div>
+  <div id="hudBottom"><div id="boostHint">Hold to boost</div></div>
+</div>
+
+<div class="modalOverlay hidden" id="pauseModal">
+  <div class="modalBox">
+    <h2 style="margin-top:0;">Paused</h2>
+    <div class="modalActions">
+      <button class="btn primary" id="btnResume">▶ Resume</button>
+      <button class="btn" id="btnQuitToMenu">Quit to Menu</button>
+    </div>
+  </div>
+</div>
+
+<div class="modalOverlay hidden" id="deathModal">
+  <div class="modalBox">
+    <div class="resultBig">Destroyed</div>
+    <div class="resultSub" id="deathCause">—</div>
+    <div class="statGrid">
+      <div class="stat"><b id="finalLength">0</b><span>Final Length</span></div>
+      <div class="stat"><b id="finalRank">-/-</b><span>Rank</span></div>
+    </div>
+    <div class="modalActions">
+      <button class="btn primary" id="btnPlayAgain">↺ Play Again</button>
+      <button class="btn" id="btnBackToMenu">Menu</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ============================================================================
+   1. CONSTANTS & SMALL HELPERS
+   ========================================================================== */
+const ARENA_RADIUS = 3000;
+const FOOD_COUNT = 700;
+const FOOD_MAX = 1100; // hard cap - death-trail drops must never grow the food pool forever over a long session
+const START_LENGTH = 60;
+const BASE_SPEED = 160;        // world units / second
+const BOOST_SPEED_MULT = 1.9;
+const BOOST_DRAIN_PER_SEC = 14; // length units drained per second while boosting
+const MIN_BOOST_LENGTH = START_LENGTH + 20;
+const TURN_RATE = Math.PI * 2.2; // max radians/sec the heading can turn
+const SEG_SPACING = 9;          // world units between rendered/collision body points
+const GRID_CELL = 140;
+const FOOD_VALUE = 6;           // length units gained per small orb
+
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function lerp(a,b,t){ return a+(b-a)*t; }
+function angleLerp(a,b,maxDelta){
+  let diff = ((b - a + Math.PI*3) % (Math.PI*2)) - Math.PI;
+  diff = clamp(diff, -maxDelta, maxDelta);
+  return a + diff;
+}
+function dist2(x1,y1,x2,y2){ const dx=x2-x1, dy=y2-y1; return dx*dx+dy*dy; }
+function rand(a,b){ return a + Math.random()*(b-a); }
+function randInt(a,b){ return Math.floor(rand(a,b+1)); }
+function uid(){ return Math.random().toString(36).slice(2,10); }
+
+/* ============================================================================
+   2. SKINS — 12 original gradient presets (own naming, own colors)
+   ========================================================================== */
+const SKINS = [
+  {name:'Nebula',   a:'#4df0ff', b:'#7a5cff'},
+  {name:'Solar',    a:'#ffd24d', b:'#ff6a3d'},
+  {name:'Toxic',    a:'#9bff4d', b:'#15b86b'},
+  {name:'Royal',    a:'#8f7bff', b:'#2b1f7a'},
+  {name:'Ember',    a:'#ff914d', b:'#c71f3a'},
+  {name:'Glacier',  a:'#c9fbff', b:'#3d8bff'},
+  {name:'Venom',    a:'#d94dff', b:'#5a0f8a'},
+  {name:'Aurora',   a:'#4dffb8', b:'#4d8fff'},
+  {name:'Magma',    a:'#ff4d4d', b:'#7a0f0f'},
+  {name:'Orchid',   a:'#ff4dd8', b:'#8a2fc7'},
+  {name:'Mint',     a:'#9effe0', b:'#1f9e7a'},
+  {name:'Obsidian', a:'#cfd6ff', b:'#1a1c2e'}
+];
+
+/* ============================================================================
+   3. SPATIAL HASH GRID — acceleration structure for collisions/queries.
+   Rebuilt once per fixed-update tick from every live worm's sampled body
+   points + all food orbs, so collision checks never compare a head against
+   every segment of every worm (O(n^2)) — only against the handful of points
+   that share or neighbour its own cell.
+   ========================================================================== */
+function makeGrid(cellSize){
+  return { cellSize, map: new Map() };
+}
+function gridKey(cx,cy){ return cx + ',' + cy; }
+function gridCellOf(grid, x, y){ return [Math.floor(x/grid.cellSize), Math.floor(y/grid.cellSize)]; }
+function gridClear(grid){ grid.map.clear(); }
+function gridInsert(grid, x, y, entry){
+  const [cx,cy] = gridCellOf(grid,x,y);
+  const key = gridKey(cx,cy);
+  let bucket = grid.map.get(key);
+  if (!bucket){ bucket = []; grid.map.set(key, bucket); }
+  bucket.push(entry);
+}
+function gridQueryNear(grid, x, y, radius){
+  const results = [];
+  const [cx,cy] = gridCellOf(grid,x,y);
+  const span = Math.ceil(radius / grid.cellSize) + 1;
+  for (let dx=-span; dx<=span; dx++){
+    for (let dy=-span; dy<=span; dy++){
+      const bucket = grid.map.get(gridKey(cx+dx, cy+dy));
+      if (bucket) for (const e of bucket) results.push(e);
+    }
+  }
+  return results;
+}
+
+/* ============================================================================
+   4. WORLD STATE
+   ========================================================================== */
+function newWorld(botCount){
+  return {
+    food: [],       // {x,y,r,color,value}
+    worms: [],      // Worm objects, player included (worms[0])
+    grid: makeGrid(GRID_CELL),
+    tick: 0,
+    botCount: botCount || 30,
+    nextBotRespawnId: 0
+  };
+}
+
+function spawnFood(world, n){
+  for (let i=0;i<n;i++){
+    const ang = rand(0, Math.PI*2);
+    const r = Math.sqrt(Math.random()) * (ARENA_RADIUS - 40);
+    const skin = SKINS[randInt(0, SKINS.length-1)];
+    world.food.push({
+      x: Math.cos(ang)*r, y: Math.sin(ang)*r,
+      r: rand(4,7), color: Math.random() < 0.5 ? skin.a : skin.b,
+      value: FOOD_VALUE
+    });
+  }
+}
+
+function dropOrbTrail(world, worm){
+  // On death, a worm's body becomes a trail of bigger, higher-value orbs.
+  // Without a cap here, a long session with many bot deaths would grow
+  // world.food without bound (every death only ADDS orbs; getting eaten is
+  // the only removal path, and deaths can easily outpace consumption) -
+  // enforceFoodCap() below keeps the pool bounded regardless of session
+  // length, same as the path/body-point trimming does for worm length.
+  const pts = worm.bodyPoints;
+  for (let i=0; i<pts.length; i += 2){
+    const p = pts[i];
+    world.food.push({ x:p.x, y:p.y, r: rand(7,11), color: worm.skin.a, value: FOOD_VALUE * 3 });
+  }
+  enforceFoodCap(world);
+}
+
+function enforceFoodCap(world){
+  if (world.food.length > FOOD_MAX){
+    world.food.splice(0, world.food.length - FOOD_MAX);
+  }
+}
+
+/* ============================================================================
+   5. WORM ENTITY
+   ========================================================================== */
+function newWorm(opts){
+  const startAng = rand(0, Math.PI*2);
+  const startR = rand(0, ARENA_RADIUS*0.5);
+  const sx = Math.cos(startAng)*startR, sy = Math.sin(startAng)*startR;
+  const heading = rand(0, Math.PI*2);
+  return {
+    id: opts.id || uid(),
+    isPlayer: !!opts.isPlayer,
+    name: opts.name || 'Worm',
+    skin: opts.skin || SKINS[0],
+    x: sx, y: sy,
+    heading, desiredHeading: heading,
+    length: START_LENGTH,
+    targetLength: START_LENGTH,
+    speed: BASE_SPEED,
+    boosting: false,
+    alive: true,
+    path: [{x:sx,y:sy}],       // dense head-position history (world coords)
+    pathArcLen: 0,              // total arc length currently stored in path
+    bodyPoints: [],              // recomputed each tick from path, used for render+collision
+    radius: 8,
+    score: 0,
+    orbsCollected: 0,
+    aiType: opts.aiType || null, // 'cautious' | 'aggressive' | 'explorer' | null (player)
+    aiRetargetAt: 0,
+    aiTargetPoint: null,
+    aiTargetWorm: null,
+    respawnAt: 0
+  };
+}
+
+function wormRadiusFor(length){ return clamp(7 + length*0.018, 7, 34); }
+
+// Advances one worm's position/length/body for `dt` seconds. Pure function of
+// (worm, dt, desiredHeading already set by input/AI elsewhere).
+function updateWormMotion(worm, dt){
+  if (!worm.alive) return;
+
+  worm.heading = angleLerp(worm.heading, worm.desiredHeading, TURN_RATE*dt);
+  const canBoost = worm.boosting && worm.length > MIN_BOOST_LENGTH;
+  const spd = canBoost ? BASE_SPEED*BOOST_SPEED_MULT : BASE_SPEED;
+  worm.x += Math.cos(worm.heading)*spd*dt;
+  worm.y += Math.sin(worm.heading)*spd*dt;
+
+  if (canBoost){
+    worm.targetLength = Math.max(START_LENGTH*0.6, worm.targetLength - BOOST_DRAIN_PER_SEC*dt);
+  }
+  worm.length = lerp(worm.length, worm.targetLength, Math.min(1, dt*6));
+  worm.radius = wormRadiusFor(worm.length);
+
+  // Maintain dense path history (used to derive body points by arc length).
+  const last = worm.path[worm.path.length-1];
+  const stepDist = Math.hypot(worm.x-last.x, worm.y-last.y);
+  worm.path.push({x:worm.x, y:worm.y});
+  worm.pathArcLen += stepDist;
+
+  // Trim from the tail once we have comfortably more history than the body needs.
+  const neededArc = worm.length + SEG_SPACING*4;
+  while (worm.path.length > 2 && worm.pathArcLen - Math.hypot(
+      worm.path[1].x-worm.path[0].x, worm.path[1].y-worm.path[0].y) > neededArc){
+    const removed = worm.path.shift();
+    const newFirst = worm.path[0];
+    worm.pathArcLen -= Math.hypot(newFirst.x-removed.x, newFirst.y-removed.y);
+  }
+
+  recomputeBodyPoints(worm);
+}
+
+// Walks backward along the dense path, picking one point every SEG_SPACING
+// of arc length, up to the worm's current length. O(path length) once/tick.
+function recomputeBodyPoints(worm){
+  const pts = [];
+  const path = worm.path;
+  let idx = path.length - 1;
+  let carried = 0;
+  let cur = path[idx];
+  pts.push({x:cur.x, y:cur.y});
+  let nextMark = SEG_SPACING;
+  let acc = 0;
+  for (let i=idx; i>0; i--){
+    const a = path[i], b = path[i-1];
+    const segLen = Math.hypot(a.x-b.x, a.y-b.y);
+    acc += segLen;
+    while (acc >= nextMark && (pts.length*SEG_SPACING) <= worm.length){
+      const overshoot = acc - nextMark;
+      const t = segLen > 0 ? 1 - overshoot/segLen : 0;
+      pts.push({ x: lerp(a.x,b.x,t), y: lerp(a.y,b.y,t) });
+      nextMark += SEG_SPACING;
+    }
+    if (pts.length*SEG_SPACING > worm.length) break;
+  }
+  worm.bodyPoints = pts;
+}
+
+/* ============================================================================
+   6. COLLISION DETECTION (grid-accelerated)
+   ========================================================================== */
+function rebuildGrid(world){
+  gridClear(world.grid);
+  for (const w of world.worms){
+    if (!w.alive) continue;
+    // Skip the first few points nearest the head - a worm's own neck is
+    // always within its own collision radius due to body thickness, and
+    // would otherwise register as an instant false-positive self-collision.
+    const skip = 6;
+    for (let i=skip; i<w.bodyPoints.length; i += 2){ // every 2nd point is enough given GRID_CELL/SEG_SPACING
+      gridInsert(world.grid, w.bodyPoints[i].x, w.bodyPoints[i].y, {wormId:w.id, x:w.bodyPoints[i].x, y:w.bodyPoints[i].y});
+    }
+  }
+  for (let i=0;i<world.food.length;i++){
+    gridInsert(world.grid, world.food[i].x, world.food[i].y, {foodIndex:i});
+  }
+}
+
+// Returns the id of a worm whose body the given head collides with, or null.
+function checkHeadCollision(world, worm){
+  if (dist2(worm.x,worm.y,0,0) > ARENA_RADIUS*ARENA_RADIUS) return 'wall';
+  const nearby = gridQueryNear(world.grid, worm.x, worm.y, worm.radius + 14);
+  for (const e of nearby){
+    if (e.wormId === undefined || e.wormId === worm.id) continue;
+    const other = world.wormsById.get(e.wormId);
+    if (!other || !other.alive) continue;
+    const rr = worm.radius*0.8 + other.radius*0.8;
+    if (dist2(worm.x,worm.y,e.x,e.y) <= rr*rr) return e.wormId;
+  }
+  return null;
+}
+
+function collectFood(world, worm){
+  const nearby = gridQueryNear(world.grid, worm.x, worm.y, worm.radius + 10);
+  let gained = 0;
+  const eaten = new Set();
+  for (const e of nearby){
+    if (e.foodIndex === undefined || eaten.has(e.foodIndex)) continue;
+    const f = world.food[e.foodIndex];
+    if (!f) continue;
+    if (dist2(worm.x,worm.y,f.x,f.y) <= (worm.radius+f.r)*(worm.radius+f.r)){
+      gained += f.value;
+      worm.orbsCollected++;
+      eaten.add(e.foodIndex);
+    }
+  }
+  if (eaten.size){
+    // remove eaten food (iterate descending indices to keep indices valid)
+    const idxs = Array.from(eaten).sort((a,b)=>b-a);
+    for (const idx of idxs) world.food.splice(idx,1);
+    spawnFood(world, eaten.size);
+    worm.targetLength += gained;
+    worm.score += gained;
+  }
+}
+
+/* ============================================================================
+   7. BOT AI — three archetypes with genuinely different weightings, not a
+   single shared random-walk. Re-targeting is staggered across bots (cheap
+   per-tick cost) while motion integration still runs every tick.
+   ========================================================================== */
+const AI_RETARGET_INTERVAL = 0.35; // seconds between a bot re-evaluating its goal
+
+function pickAIType(){
+  const r = Math.random();
+  if (r < 0.34) return 'cautious';
+  if (r < 0.68) return 'aggressive';
+  return 'explorer';
+}
+
+// Per-archetype avoidance sensitivity: cautious bots flee from a wide
+// margin (rarely engage anyone), aggressive bots tolerate much closer calls
+// (so they actually commit to a kill instead of flinching away from their
+// own target), explorer sits in between. Without this split, the generic
+// "always avoid anything nearby" check would make every archetype play
+// identically defensively, which is exactly the "same random movement for
+// all bots" failure mode this is meant to avoid.
+const AVOID_MARGIN = {cautious: 1.6, aggressive: 0.55, explorer: 1.0};
+
+function aiThink(world, worm, now){
+  if (now < worm.aiRetargetAt) return;
+  worm.aiRetargetAt = now + AI_RETARGET_INTERVAL * rand(0.8,1.3);
+
+  // 1) Aggressive bots commit to a hunt BEFORE the generic avoidance check -
+  // otherwise "danger ahead" (their own prey) would make them flee from the
+  // very worm they're supposed to be attacking.
+  if (worm.aiType === 'aggressive' && Math.random() < 0.6){
+    const target = findInterceptTarget(world, worm);
+    if (target){
+      worm.aiTargetWorm = target;
+      const leadX = target.x + Math.cos(target.heading)*120;
+      const leadY = target.y + Math.sin(target.heading)*120;
+      worm.desiredHeading = Math.atan2(leadY-worm.y, leadX-worm.x);
+      worm.boosting = worm.length > MIN_BOOST_LENGTH && Math.random() < 0.7;
+      return;
+    }
+  }
+  worm.aiTargetWorm = null;
+
+  // 2) Danger avoidance - margin scaled by archetype (see AVOID_MARGIN).
+  const margin = AVOID_MARGIN[worm.aiType] || 1.0;
+  const lookAhead = (worm.radius*6 + 60) * margin;
+  const aheadX = worm.x + Math.cos(worm.heading)*lookAhead;
+  const aheadY = worm.y + Math.sin(worm.heading)*lookAhead;
+  const danger = gridQueryNear(world.grid, aheadX, aheadY, (worm.radius+40)*margin)
+    .filter(e => e.wormId !== undefined && e.wormId !== worm.id);
+  if (danger.length){
+    // steer away from the nearest threat point
+    let nearest = null, nd = Infinity;
+    for (const e of danger){ const d = dist2(worm.x,worm.y,e.x,e.y); if (d<nd){nd=d; nearest=e;} }
+    if (nearest){
+      const away = Math.atan2(worm.y-nearest.y, worm.x-nearest.x);
+      worm.desiredHeading = away + rand(-0.4,0.4);
+      worm.boosting = worm.aiType !== 'cautious' && Math.random() < 0.5;
+      return;
+    }
+  }
+
+  // 3) Arena-edge avoidance.
+  const distFromCenter = Math.hypot(worm.x, worm.y);
+  if (distFromCenter > ARENA_RADIUS*0.9){
+    worm.desiredHeading = Math.atan2(-worm.y, -worm.x) + rand(-0.3,0.3);
+    worm.boosting = false;
+    return;
+  }
+
+  const seekRadius = worm.aiType === 'explorer' ? 260 : 420;
+  const food = findNearestFood(world, worm, seekRadius);
+  if (food && (worm.aiType !== 'explorer' || Math.random() < 0.6)){
+    worm.desiredHeading = Math.atan2(food.y-worm.y, food.x-worm.x);
+    worm.boosting = false;
+    return;
+  }
+
+  // 4) Wander: pick a fresh random point to head toward.
+  if (!worm.aiTargetPoint || dist2(worm.x,worm.y,worm.aiTargetPoint.x,worm.aiTargetPoint.y) < 200*200){
+    const ang = rand(0, Math.PI*2);
+    const r = rand(ARENA_RADIUS*0.1, ARENA_RADIUS*0.8);
+    worm.aiTargetPoint = {x:Math.cos(ang)*r, y:Math.sin(ang)*r};
+  }
+  worm.desiredHeading = Math.atan2(worm.aiTargetPoint.y-worm.y, worm.aiTargetPoint.x-worm.x);
+  worm.boosting = false;
+}
+
+function findNearestFood(world, worm, radius){
+  const nearby = gridQueryNear(world.grid, worm.x, worm.y, radius).filter(e=>e.foodIndex!==undefined);
+  let best = null, bd = Infinity;
+  for (const e of nearby){
+    const f = world.food[e.foodIndex];
+    if (!f) continue;
+    const d = dist2(worm.x,worm.y,f.x,f.y);
+    if (d < bd){ bd = d; best = f; }
+  }
+  return best;
+}
+
+// Aggressive bots look for a worm that is shorter than them and reasonably
+// close, to try to cross its path rather than just wandering.
+function findInterceptTarget(world, worm){
+  let best = null, bd = Infinity;
+  for (const other of world.worms){
+    if (other.id === worm.id || !other.alive) continue;
+    if (other.length > worm.length*0.9) continue;
+    const d = dist2(worm.x,worm.y,other.x,other.y);
+    if (d < 500*500 && d < bd){ bd = d; best = other; }
+  }
+  return best;
+}
+
+/* ============================================================================
+   8. GAME LOOP
+   ========================================================================== */
+const Sim = {
+  world: null,
+  player: null,
+  running: false,
+  paused: false,
+  elapsed: 0,
+  lastFrameTime: 0,
+  accumulator: 0,
+  rafHandle: null,
+  FIXED_DT: 1/60,
+
+  start(botCount){
+    // Defensive: cancel any frame still pending from a previous match before
+    // starting a new one. tick() itself now correctly self-terminates when
+    // `running` goes false (see its comment), so in practice there should
+    // never be a stray pending frame here - this is a second, independent
+    // safeguard against the same class of "an old loop keeps calling itself
+    // forever" bug, in case a future change to the control flow above
+    // reintroduces it.
+    if (this.rafHandle !== null) cancelAnimationFrame(this.rafHandle);
+
+    const world = newWorld(botCount);
+    spawnFood(world, FOOD_COUNT);
+    world.wormsById = new Map();
+
+    const skin = SKINS[App.profile.skinIndex % SKINS.length];
+    const player = newWorm({isPlayer:true, name: App.profile.name || 'You', skin});
+    world.worms.push(player);
+    world.wormsById.set(player.id, player);
+
+    for (let i=0;i<botCount;i++){
+      const bot = newWorm({name: botName(i), aiType: pickAIType(), skin: SKINS[randInt(0,SKINS.length-1)]});
+      world.worms.push(bot);
+      world.wormsById.set(bot.id, bot);
+    }
+
+    this.world = world;
+    this.player = player;
+    this.running = true;
+    this.paused = false;
+    this.elapsed = 0;
+    this.accumulator = 0;
+    this.lastFrameTime = performance.now();
+    rebuildGrid(world);
+  },
+
+  stepFixed(dt){
+    const world = this.world;
+    this.elapsed += dt;
+
+    for (const w of world.worms){
+      if (!w.alive){
+        if (!w.isPlayer && this.elapsed >= w.respawnAt) respawnBot(world, w);
+        continue;
+      }
+      if (w.aiType) aiThink(world, w, this.elapsed);
+      updateWormMotion(w, dt);
+    }
+
+    rebuildGrid(world);
+
+    for (const w of world.worms){
+      if (!w.alive) continue;
+      collectFood(world, w);
+      const hit = checkHeadCollision(world, w);
+      if (hit) killWorm(world, w, hit);
+    }
+  },
+
+  tick(now){
+    // IMPORTANT: these two checks are not interchangeable. `paused` keeps
+    // polling every frame (cheap - no step/render) so Resume picks back up
+    // instantly; `!running` means the match is OVER (death or quit) and the
+    // chain must actually stop rescheduling itself - returning here with no
+    // further requestAnimationFrame call is what ends it. A single combined
+    // "keep rescheduling either way" guard here was the root cause of a
+    // real bug: every death left its render/update loop alive forever (it
+    // never turned `running` off, and even the old combined check would
+    // have rescheduled indefinitely regardless), so each later "Play Again"
+    // stacked a brand new chain on top of still-running old ones, with
+    // render/HUD-update cost compounding permanently over a long session.
+    if (this.paused) { this.lastFrameTime = now; this.rafHandle = requestAnimationFrame((t)=>this.tick(t)); return; }
+    if (!this.running) return;
+
+    let frameDt = (now - this.lastFrameTime)/1000;
+    this.lastFrameTime = now;
+    frameDt = Math.min(frameDt, 0.1); // clamp huge gaps (tab backgrounded etc.)
+    this.accumulator += frameDt;
+    let steps = 0;
+    while (this.accumulator >= this.FIXED_DT && steps < 5){
+      this.stepFixed(this.FIXED_DT);
+      this.accumulator -= this.FIXED_DT;
+      steps++;
+    }
+    renderFrame(this.world, this.player);
+    updateHUD(this.world, this.player);
+    if (this.running) this.rafHandle = requestAnimationFrame((t)=>this.tick(t));
+  }
+};
+
+function botName(i){
+  const adjectives = ['Swift','Rogue','Neon','Quiet','Bold','Wild','Lucky','Grim','Sly','Bright'];
+  const nouns = ['Viper','Ray','Spark','Coil','Pulse','Drift','Fang','Glow','Dash','Nova'];
+  return adjectives[i%adjectives.length] + nouns[(i*7)%nouns.length] + (i%97);
+}
+
+function killWorm(world, worm, cause){
+  if (!worm.alive) return;
+  worm.alive = false;
+  worm.deathCause = cause === 'wall' ? 'You hit the arena boundary.' : 'You collided with another worm.';
+  dropOrbTrail(world, worm);
+  if (worm.isPlayer){
+    onPlayerDeath(worm, cause);
+  } else {
+    worm.respawnAt = Sim.elapsed + rand(2.5, 4.5);
+  }
+}
+
+function respawnBot(world, bot){
+  const fresh = newWorm({id:bot.id, name:bot.name, aiType:bot.aiType, skin: SKINS[randInt(0,SKINS.length-1)]});
+  Object.assign(bot, fresh);
+}
+
+/* ============================================================================
+   9. CAMERA + RENDERING (Canvas 2D, viewport-culled)
+   ========================================================================== */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let dpr = Math.min(2, window.devicePixelRatio || 1);
+
+function resizeCanvas(){
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.floor(window.innerWidth * dpr);
+  canvas.height = Math.floor(window.innerHeight * dpr);
+  canvas.style.width = window.innerWidth + 'px';
+  canvas.style.height = window.innerHeight + 'px';
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+function cameraFor(player){
+  const zoom = clamp(1.15 - player.length*0.00022, 0.55, 1.15);
+  return { x: player.x, y: player.y, zoom };
+}
+
+function renderFrame(world, player){
+  const w = canvas.width, h = canvas.height;
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.fillStyle = '#07080c';
+  ctx.fillRect(0,0,w,h);
+  if (!player) return;
+
+  const cam = cameraFor(player);
+  const scale = dpr * cam.zoom;
+  ctx.save();
+  ctx.translate(w/2, h/2);
+  ctx.scale(scale, scale);
+  ctx.translate(-cam.x, -cam.y);
+
+  const halfViewW = (w/2)/scale, halfViewH = (h/2)/scale;
+  const viewLeft = cam.x - halfViewW - 60, viewRight = cam.x + halfViewW + 60;
+  const viewTop = cam.y - halfViewH - 60, viewBottom = cam.y + halfViewH + 60;
+  const inView = (x,y,pad) => x > viewLeft-pad && x < viewRight+pad && y > viewTop-pad && y < viewBottom+pad;
+
+  // arena boundary
+  ctx.beginPath();
+  ctx.arc(0,0, ARENA_RADIUS, 0, Math.PI*2);
+  ctx.strokeStyle = 'rgba(77,240,255,0.5)';
+  ctx.lineWidth = 10;
+  ctx.shadowColor = 'rgba(77,240,255,0.6)';
+  ctx.shadowBlur = 24;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // food (viewport-culled)
+  for (const f of world.food){
+    if (!inView(f.x,f.y,20)) continue;
+    ctx.beginPath();
+    ctx.arc(f.x,f.y,f.r,0,Math.PI*2);
+    ctx.fillStyle = f.color;
+    ctx.shadowColor = f.color;
+    ctx.shadowBlur = 8;
+    ctx.fill();
+  }
+  ctx.shadowBlur = 0;
+
+  // worms (viewport-culled by head position + radius margin covering body extent)
+  for (const wrm of world.worms){
+    if (!wrm.alive) continue;
+    if (!inView(wrm.x, wrm.y, wrm.length+100)) continue;
+    drawWorm(wrm, inView);
+  }
+
+  ctx.restore();
+}
+
+function drawWorm(worm, inView){
+  const pts = worm.bodyPoints;
+  if (pts.length < 2) return;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = worm.skin.b;
+  ctx.lineWidth = worm.radius*2;
+  ctx.shadowColor = worm.skin.a;
+  ctx.shadowBlur = worm.boosting ? 22 : 12;
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i=1;i<pts.length;i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.stroke();
+
+  ctx.strokeStyle = worm.skin.a;
+  ctx.lineWidth = worm.radius*1.15;
+  ctx.shadowBlur = worm.boosting ? 14 : 6;
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i=1;i<pts.length;i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // head marker + name tag
+  ctx.beginPath();
+  ctx.arc(worm.x, worm.y, worm.radius*0.7, 0, Math.PI*2);
+  ctx.fillStyle = '#fff';
+  ctx.globalAlpha = 0.85;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  ctx.font = '12px Segoe UI, sans-serif';
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.textAlign = 'center';
+  ctx.fillText(worm.name, worm.x, worm.y - worm.radius - 10);
+}
+
+/* ============================================================================
+   10. INPUT (mouse, touch, WASD, boost)
+   ========================================================================== */
+const Input = { pointerX: null, pointerY: null, usingPointer:false, keys:{}, pointerDown:false };
+
+canvas.addEventListener('mousemove', (e)=>{ Input.pointerX=e.clientX; Input.pointerY=e.clientY; Input.usingPointer=true; });
+canvas.addEventListener('mousedown', ()=>{ Input.pointerDown=true; });
+window.addEventListener('mouseup', ()=>{ Input.pointerDown=false; });
+canvas.addEventListener('touchstart', (e)=>{
+  const t = e.changedTouches[0];
+  Input.pointerX=t.clientX; Input.pointerY=t.clientY; Input.usingPointer=true; Input.pointerDown=true;
+}, {passive:true});
+canvas.addEventListener('touchmove', (e)=>{
+  const t = e.changedTouches[0];
+  Input.pointerX=t.clientX; Input.pointerY=t.clientY;
+}, {passive:true});
+canvas.addEventListener('touchend', ()=>{ Input.pointerDown=false; }, {passive:true});
+window.addEventListener('keydown', (e)=>{
+  Input.keys[e.code] = true;
+  if (e.code === 'Space') Input.pointerDown = true;
+});
+window.addEventListener('keyup', (e)=>{
+  Input.keys[e.code] = false;
+  if (e.code === 'Space') Input.pointerDown = false;
+});
+
+function applyInputToPlayer(player){
+  if (!player || !player.alive) return;
+  let dx=0, dy=0;
+  if (Input.keys['KeyW'] || Input.keys['ArrowUp']) dy -= 1;
+  if (Input.keys['KeyS'] || Input.keys['ArrowDown']) dy += 1;
+  if (Input.keys['KeyA'] || Input.keys['ArrowLeft']) dx -= 1;
+  if (Input.keys['KeyD'] || Input.keys['ArrowRight']) dx += 1;
+
+  if (dx !== 0 || dy !== 0){
+    player.desiredHeading = Math.atan2(dy,dx);
+  } else if (Input.usingPointer && Input.pointerX !== null){
+    // Player's head is drawn at screen center, so pointer offset from
+    // center directly gives the desired world-space heading.
+    const cx = window.innerWidth/2, cy = window.innerHeight/2;
+    player.desiredHeading = Math.atan2(Input.pointerY-cy, Input.pointerX-cx);
+  }
+  player.boosting = Input.pointerDown && player.length > MIN_BOOST_LENGTH;
+}
+
+/* ============================================================================
+   11. UI CONTROLLER
+   ========================================================================== */
+const STORAGE_KEY = 'slitherArenaProfile_v1';
+function loadProfile(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  }catch(e){ /* unavailable/corrupt */ }
+  return {name:'', skinIndex:0, matches:0, bestLength:0, longestSurvivalWins:0, totalOrbs:0, settings:{showLB:true, shake:true, botCount:30}};
+}
+function saveProfile(p){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); }catch(e){ /* storage unavailable */ } }
+
+const App = {
+  profile: loadProfile(),
+
+  init(){
+    if (!this.profile.settings) this.profile.settings = {showLB:true, shake:true, botCount:30};
+    $('#nameInput').value = this.profile.name || '';
+    $('#nameInput2').value = this.profile.name || '';
+    $('#toggleLB').classList.toggle('on', this.profile.settings.showLB);
+    $('#toggleShake').classList.toggle('on', this.profile.settings.shake);
+    $('#botCountSelect').value = String(this.profile.settings.botCount||30);
+    buildSkinGrids();
+    refreshStatsUI();
+    wireNav();
+    wireHome();
+    wireHud();
+    wireSettings();
+    showView('home');
+  }
+};
+
+function $(sel){ return document.querySelector(sel); }
+function showView(name){
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.querySelectorAll('#toplinks button').forEach(b=>b.classList.remove('active'));
+  const v = document.getElementById('view-'+name);
+  if (v) v.classList.add('active');
+  const navBtn = document.querySelector('#toplinks button[data-nav="'+name+'"]');
+  if (navBtn) navBtn.classList.add('active');
+}
+
+function buildSkinGrids(){
+  for (const gridSel of ['#skinGrid', '#skinGridFull']){
+    const grid = $(gridSel);
+    grid.innerHTML = '';
+    SKINS.forEach((skin, i)=>{
+      const el = document.createElement('div');
+      el.className = 'skinSwatch' + (i===App.profile.skinIndex ? ' sel':'');
+      el.style.background = 'linear-gradient(135deg,'+skin.a+','+skin.b+')';
+      el.title = skin.name;
+      el.addEventListener('click', ()=>{
+        App.profile.skinIndex = i;
+        saveProfile(App.profile);
+        buildSkinGrids();
+      });
+      grid.appendChild(el);
+    });
+  }
+}
+
+function refreshStatsUI(){
+  $('#statMatches').textContent = App.profile.matches;
+  $('#statWins').textContent = App.profile.longestSurvivalWins;
+  $('#statBest').textContent = App.profile.bestLength;
+  $('#statOrbs').textContent = App.profile.totalOrbs;
+  $('#statMatches2').textContent = App.profile.matches;
+  $('#statBest2').textContent = App.profile.bestLength;
+}
+
+function wireNav(){
+  document.querySelectorAll('[data-nav]').forEach(el=>{
+    el.addEventListener('click', ()=> showView(el.dataset.nav));
+  });
+}
+
+function wireHome(){
+  $('#nameInput').addEventListener('input', (e)=>{ App.profile.name=e.target.value; $('#nameInput2').value=e.target.value; saveProfile(App.profile); });
+  $('#nameInput2').addEventListener('input', (e)=>{ App.profile.name=e.target.value; $('#nameInput').value=e.target.value; saveProfile(App.profile); });
+  $('#btnPlay').addEventListener('click', startMatch);
+  $('#btnPlayAgain').addEventListener('click', ()=>{ $('#deathModal').classList.add('hidden'); startMatch(); });
+  $('#btnBackToMenu').addEventListener('click', ()=>{ $('#deathModal').classList.add('hidden'); quitToMenu(); });
+  $('#btnResetStats').addEventListener('click', ()=>{
+    const name = App.profile.name, skinIndex = App.profile.skinIndex, settings = App.profile.settings;
+    App.profile = {name, skinIndex, settings, matches:0, bestLength:0, longestSurvivalWins:0, totalOrbs:0};
+    saveProfile(App.profile);
+    refreshStatsUI();
+  });
+}
+
+function wireHud(){
+  $('#pauseBtn').addEventListener('click', ()=>{ Sim.paused = true; $('#pauseModal').classList.remove('hidden'); });
+  $('#btnResume').addEventListener('click', ()=>{ Sim.paused = false; $('#pauseModal').classList.add('hidden'); Sim.lastFrameTime = performance.now(); });
+  $('#btnQuitToMenu').addEventListener('click', ()=>{ $('#pauseModal').classList.add('hidden'); quitToMenu(); });
+}
+
+function wireSettings(){
+  $('#toggleLB').addEventListener('click', ()=>{
+    App.profile.settings.showLB = !App.profile.settings.showLB;
+    $('#toggleLB').classList.toggle('on', App.profile.settings.showLB);
+    saveProfile(App.profile);
+  });
+  $('#toggleShake').addEventListener('click', ()=>{
+    App.profile.settings.shake = !App.profile.settings.shake;
+    $('#toggleShake').classList.toggle('on', App.profile.settings.shake);
+    saveProfile(App.profile);
+  });
+  $('#botCountSelect').addEventListener('change', (e)=>{
+    App.profile.settings.botCount = parseInt(e.target.value,10);
+    saveProfile(App.profile);
+  });
+}
+
+function startMatch(){
+  $('#uiRoot').classList.remove('menu-mode');
+  $('#uiRoot').classList.add('hidden');
+  $('#hud').classList.remove('hidden');
+  $('#leaderboard').classList.toggle('hidden', !App.profile.settings.showLB);
+  Sim.start(App.profile.settings.botCount || 30);
+  Sim.rafHandle = requestAnimationFrame((t)=>{ Sim.lastFrameTime = t; Sim.tick(t); });
+}
+
+function quitToMenu(){
+  Sim.running = false;
+  if (Sim.rafHandle !== null){ cancelAnimationFrame(Sim.rafHandle); Sim.rafHandle = null; }
+  $('#hud').classList.add('hidden');
+  $('#uiRoot').classList.remove('hidden');
+  $('#uiRoot').classList.add('menu-mode');
+  showView('home');
+}
+
+function onPlayerDeath(worm, cause){
+  // Ends the match loop for good (see tick()'s comment on why this has to be
+  // a real stop, not just "stop stepping while still rescheduling frames").
+  Sim.running = false;
+
+  App.profile.matches++;
+  App.profile.bestLength = Math.max(App.profile.bestLength, Math.round(worm.length));
+  App.profile.totalOrbs += worm.orbsCollected;
+  const rank = computeRank(Sim.world, worm);
+  if (rank === 1) App.profile.longestSurvivalWins++;
+  saveProfile(App.profile);
+  refreshStatsUI();
+
+  $('#deathCause').textContent = worm.deathCause;
+  $('#finalLength').textContent = Math.round(worm.length);
+  $('#finalRank').textContent = rank + '/' + (Sim.world.worms.length);
+  $('#deathModal').classList.remove('hidden');
+}
+
+function computeRank(world, worm){
+  const sorted = world.worms.slice().sort((a,b)=>b.length-a.length);
+  return sorted.findIndex(w=>w.id===worm.id) + 1;
+}
+
+function updateHUD(world, player){
+  if (!player) return;
+  applyInputToPlayer(player);
+  $('#hudLength').textContent = Math.round(player.length);
+  $('#hudRank').textContent = computeRank(world, player) + '/' + world.worms.length;
+  if (App.profile.settings.showLB){
+    const top = world.worms.slice().sort((a,b)=>b.length-a.length).slice(0,10);
+    $('#lbList').innerHTML = top.map((w,i)=>
+      '<div class="lbRow'+(w.id===player.id?' me':'')+'">'+(i+1)+'. '+escapeHtml(w.name)+'<span>'+Math.round(w.length)+'</span></div>'
+    ).join('');
+  }
+}
+function escapeHtml(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+/* ============================================================================
+   12. (Leaderboard/Statistics/News/Settings are static markup above - no JS
+   needed beyond nav wiring, which wireNav() already covers.)
+   ========================================================================== */
+
+/* ============================================================================
+   13. BOOT
+   ========================================================================== */
+window.addEventListener('load', () => App.init());
+</script>
+</body>
+</html>
