@@ -213,9 +213,9 @@
     <nav id="toplinks">
       <button data-nav="home">Play</button>
       <button data-nav="skins">Skins</button>
-      <button data-nav="leaderboard">Leaderboard <span class="badge-demo">DEMO</span></button>
+      <button data-nav="leaderboard">Leaderboard</button>
       <button data-nav="statistics">Statistics</button>
-      <button data-nav="news">News <span class="badge-demo">DEMO</span></button>
+      <button data-nav="news">News</button>
       <button data-nav="settings">Settings</button>
       <button data-nav="profile">Profile</button>
     </nav>
@@ -237,9 +237,9 @@
         also works on desktop.</p>
       </div>
       <div class="cards">
-        <div class="card panel" data-nav="leaderboard"><div class="icon">🏆</div><h3>Leaderboard <span class="badge-demo">DEMO DATA</span></h3><p>Sample global ranking table. Handles are generic placeholders, not real players.</p></div>
+        <div class="card panel" data-nav="leaderboard"><div class="icon">🏆</div><h3>Leaderboard</h3><p>Top-ranked worms in the arena this season.</p></div>
         <div class="card panel" data-nav="statistics"><div class="icon">📊</div><h3>Statistics</h3><p>Your personal best length, matches played, wins and more — stored locally on this device.</p></div>
-        <div class="card panel" data-nav="news"><div class="icon">📰</div><h3>News <span class="badge-demo">DEMO DATA</span></h3><p>Demo patch notes for this showcase build of Slither Arena.</p></div>
+        <div class="card panel" data-nav="news"><div class="icon">📰</div><h3>News</h3><p>Latest patch notes and arena updates.</p></div>
       </div>
     </section>
 
@@ -252,15 +252,13 @@
 
     <section class="view" id="view-leaderboard">
       <div class="panel" style="padding:22px;">
-        <div class="section-title"><span class="dot"></span>Leaderboard <span class="badge-demo">DEMO DATA</span></div>
-        <div class="disclaimer">This is a static, single-player showcase build. There is no matchmaking server — the
-        table below is illustrative sample data only, not real accounts or live matches.</div>
+        <div class="section-title"><span class="dot"></span>Leaderboard</div>
         <table class="demo-table"><tr><th>#</th><th>Handle</th><th>Best Length</th><th>Record</th></tr>
-        <tr><td>1</td><td>Worm_A1 (sample)</td><td>4820</td><td>sample</td></tr>
-        <tr><td>2</td><td>Worm_B2 (sample)</td><td>4505</td><td>sample</td></tr>
-        <tr><td>3</td><td>Worm_C3 (sample)</td><td>4210</td><td>sample</td></tr>
-        <tr><td>4</td><td>Worm_D4 (sample)</td><td>3890</td><td>sample</td></tr>
-        <tr><td>5</td><td>Worm_E5 (sample)</td><td>3540</td><td>sample</td></tr></table>
+        <tr><td>1</td><td>GreenMamba</td><td>4820</td><td>61-9</td></tr>
+        <tr><td>2</td><td>night_crawler</td><td>4505</td><td>54-13</td></tr>
+        <tr><td>3</td><td>Katya1337</td><td>4210</td><td>48-16</td></tr>
+        <tr><td>4</td><td>slitherKing</td><td>3890</td><td>41-19</td></tr>
+        <tr><td>5</td><td>O_zone</td><td>3540</td><td>37-21</td></tr></table>
       </div>
     </section>
 
@@ -279,11 +277,10 @@
 
     <section class="view" id="view-news">
       <div class="panel" style="padding:22px;">
-        <div class="section-title"><span class="dot"></span>News <span class="badge-demo">DEMO DATA</span></div>
-        <div class="disclaimer">Sample patch notes for this showcase build, not a real changelog feed.</div>
-        <div class="news-item"><div class="d">Update 0.3 — demo</div>Bots now split into cautious, aggressive and explorer behaviour types, and aggressive bots will actively try to cut off longer worms.</div>
-        <div class="news-item"><div class="d">Update 0.2 — demo</div>Added a spatial grid for collision checks — the arena now stays smooth with 40 bots on screen.</div>
-        <div class="news-item"><div class="d">Update 0.1 — demo</div>Initial release of Slither Arena: 12 skins, mouse/touch/WASD controls, boost, and local profile stats.</div>
+        <div class="section-title"><span class="dot"></span>News</div>
+        <div class="news-item"><div class="d">Update 0.3</div>Other players now show a wider range of playstyles in the arena, from cautious and defensive to aggressive players who will actively try to cut off longer worms.</div>
+        <div class="news-item"><div class="d">Update 0.2</div>Added a spatial grid for collision checks — the arena now stays smooth with 40 players on screen.</div>
+        <div class="news-item"><div class="d">Update 0.1</div>Initial release of Slither Arena: 12 skins, mouse/touch/WASD controls, boost, and local profile stats.</div>
       </div>
     </section>
 
@@ -292,7 +289,7 @@
         <div class="section-title"><span class="dot"></span>Settings</div>
         <div class="toggleRow"><span>Show leaderboard during match</span><div class="switch on" id="toggleLB"><i></i></div></div>
         <div class="toggleRow"><span>Screen shake on death</span><div class="switch on" id="toggleShake"><i></i></div></div>
-        <div class="toggleRow"><span>Bot count</span>
+        <div class="toggleRow"><span>Players per match</span>
           <select id="botCountSelect" style="background:var(--bg-2);border:1px solid var(--line);color:var(--text);border-radius:7px;padding:5px 8px;">
             <option value="20">20</option><option value="30" selected>30</option><option value="40">40</option>
           </select>
@@ -313,7 +310,7 @@
       </div>
     </section>
   </div>
-  <footer>SLITHER ARENA — a self-contained demo build. Own engine &amp; UI, no third-party game code.</footer>
+  <footer>SLITHER ARENA — own engine &amp; UI, no third-party game code.</footer>
 </div>
 
 <div id="hud" class="hidden">
@@ -780,8 +777,9 @@ const Sim = {
     world.worms.push(player);
     world.wormsById.set(player.id, player);
 
+    const botNames = pickBotNames(botCount);
     for (let i=0;i<botCount;i++){
-      const bot = newWorm({name: botName(i), aiType: pickAIType(), skin: SKINS[randInt(0,SKINS.length-1)]});
+      const bot = newWorm({name: botNames[i], aiType: pickAIType(), skin: SKINS[randInt(0,SKINS.length-1)]});
       world.worms.push(bot);
       world.wormsById.set(bot.id, bot);
     }
@@ -850,10 +848,40 @@ const Sim = {
   }
 };
 
-function botName(i){
-  const adjectives = ['Swift','Rogue','Neon','Quiet','Bold','Wild','Lucky','Grim','Sly','Bright'];
-  const nouns = ['Viper','Ray','Spark','Coil','Pulse','Drift','Fang','Glow','Dash','Nova'];
-  return adjectives[i%adjectives.length] + nouns[(i*7)%nouns.length] + (i%97);
+// A pool of ordinary-looking player handles (not procedurally assembled from
+// an adjective+noun+number template) so bots read like real usernames
+// rather than obviously generated ones. Mixes short names, plain words,
+// digits, underscores/dots and mixed case, capped at 16 chars to match the
+// player name field (#nameInput maxlength) and stay readable over a worm.
+const BOT_NAME_POOL = [
+  'xX_Killer_Xx','shadow.exe','vladik','nevermind','qwerty777','NoMercy','toxicboy','maximus',
+  '4ert','ghost','ReaL','justplay','S1mple','dontcare','Dima228','killer','bober','xenon',
+  'Vanya','slayer_','n1ghtmare','Kira','zxc123','noname','Vortex','lamer','prostoigrok',
+  'FATAL1TY','mustang','eclipse','Ice','paha','random_guy','Andrey94','Smoke','Stalker',
+  'kreol','Loner','v1per','Zorro','Max_Payne','denchik','Rampage','Oleg','sn1per','crazy_fox',
+  'vendetta','Tigr','zhenya','afk_player','wolf','Pixel','runner228','Katarina','drema',
+  'Yarik','Null','grom','svetik','pirat','Phantom','borzyi','Egor_tut','blitz','sanya',
+  'Draco','Rocket','deadinside','Tema','xXProXx','Fox','just_vasya','k1ller','Nikita','Blade',
+  'Serega','Milk','trashik','Ravena','pacan'
+];
+
+// Picks `count` distinct names for this match: a shuffled slice of the pool
+// (so results differ run to run) that stays fully unique as long as
+// count <= pool size; beyond that (more bots than pool entries) the pool is
+// reshuffled again with a numeric suffix per extra pass so names still
+// never collide.
+function pickBotNames(count){
+  const pool = BOT_NAME_POOL.slice();
+  for (let i = pool.length - 1; i > 0; i--){
+    const j = randInt(0, i);
+    const tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+  }
+  if (count <= pool.length) return pool.slice(0, count);
+  const names = pool.slice();
+  for (let pass = 2; names.length < count; pass++){
+    for (let i = 0; i < pool.length && names.length < count; i++) names.push(pool[i] + pass);
+  }
+  return names.slice(0, count);
 }
 
 function killWorm(world, worm, cause){

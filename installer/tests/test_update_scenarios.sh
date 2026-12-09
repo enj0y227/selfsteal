@@ -220,21 +220,21 @@ post_update_check=$(bash -c '
 assert_contains "$post_update_check" "TEMPLATE_LOADER_AVAILABLE=false" \
     "after updating the script while keeping a version-mismatched installer/, the NEW script detects it and disables the subsystem — never runs with it silently"
 
-suite "Scenario: a real v2.11.2 install upgrades to v2.11.3 via update_script(), installer/ included"
+suite "Scenario: a real v2.11.3 install upgrades to v2.11.4 via update_script(), installer/ included"
 # Unlike _new_old_install (which just prepends a marker comment to the
 # CURRENT file — fine for testing the backup/replace/rollback mechanics,
 # but its SCRIPT_VERSION is already whatever this checkout currently is),
-# this builds a genuinely older v2.11.2 install: the real current script
-# with its SCRIPT_VERSION line literally rewritten back to 2.11.2, paired
+# this builds a genuinely older v2.11.3 install: the real current script
+# with its SCRIPT_VERSION line literally rewritten back to 2.11.3, paired
 # with its own (equally "old", but structurally identical) installer/ —
 # exactly what a server that installed before this version bump actually
 # has on disk.
 old_v2112_dir="$WORK_ROOT/case-v2112"
 mkdir -p "$old_v2112_dir/installer/lib"
-sed 's/^SCRIPT_VERSION="2\.11\.3"$/SCRIPT_VERSION="2.11.2"/' "$ROOT_DIR/selfsteal.sh" > "$old_v2112_dir/selfsteal.sh"
+sed 's/^SCRIPT_VERSION="2\.11\.4"$/SCRIPT_VERSION="2.11.3"/' "$ROOT_DIR/selfsteal.sh" > "$old_v2112_dir/selfsteal.sh"
 chmod +x "$old_v2112_dir/selfsteal.sh"
-assert_contains "$(cat "$old_v2112_dir/selfsteal.sh")" 'SCRIPT_VERSION="2.11.2"' \
-    "the test's starting fixture is genuinely v2.11.2, not just today's file under a marker"
+assert_contains "$(cat "$old_v2112_dir/selfsteal.sh")" 'SCRIPT_VERSION="2.11.3"' \
+    "the test's starting fixture is genuinely v2.11.3, not just today's file under a marker"
 cp "$ROOT_DIR/installer/lib/template_loader.sh" "$old_v2112_dir/installer/lib/template_loader.sh"
 cp "$ROOT_DIR/installer/lib/caddy_generator.sh" "$old_v2112_dir/installer/lib/caddy_generator.sh"
 old_v2112_script="$old_v2112_dir/selfsteal.sh"
@@ -244,23 +244,23 @@ out_v2112=$(env UPDATE_URL="$SERVER_URL" bash -c '
     echo n | update_script; echo "UPDATE_SCRIPT_EXIT=$?"
 ' "$old_v2112_script" "$old_v2112_script" 2>&1)
 
-assert_contains "$out_v2112" "UPDATE_SCRIPT_EXIT=0" "update_script succeeds upgrading a real v2.11.2 install"
-assert_contains "$out_v2112" "v2.11.3" "update_script reports the new version as 2.11.3"
-assert_contains "$(cat "$old_v2112_script")" 'SCRIPT_VERSION="2.11.3"' \
-    "the script on disk is now genuinely 2.11.3, not still 2.11.2"
-assert_not_contains "$(cat "$old_v2112_script")" 'SCRIPT_VERSION="2.11.2"' \
+assert_contains "$out_v2112" "UPDATE_SCRIPT_EXIT=0" "update_script succeeds upgrading a real v2.11.3 install"
+assert_contains "$out_v2112" "v2.11.4" "update_script reports the new version as 2.11.4"
+assert_contains "$(cat "$old_v2112_script")" 'SCRIPT_VERSION="2.11.4"' \
+    "the script on disk is now genuinely 2.11.4, not still 2.11.3"
+assert_not_contains "$(cat "$old_v2112_script")" 'SCRIPT_VERSION="2.11.3"' \
     "...and no longer contains the old version string at all"
 assert_success "the upgraded script is still valid bash" bash -n "$old_v2112_script"
 version_out=$(bash "$old_v2112_script" --version 2>&1)
-assert_contains "$version_out" "v2.11.3" "the upgraded script reports v2.11.3 when actually run with --version"
+assert_contains "$version_out" "v2.11.4" "the upgraded script reports v2.11.4 when actually run with --version"
 
 backup_scripts_v2112=$(find "$old_v2112_dir" -maxdepth 1 -name 'selfsteal.sh.backup-*' | wc -l | tr -d ' ')
-assert_eq "$backup_scripts_v2112" "1" "the v2.11.2 script was backed up before being overwritten"
-assert_contains "$(cat "$old_v2112_dir"/selfsteal.sh.backup-* 2>/dev/null | head -20)" 'SCRIPT_VERSION="2.11.2"' \
-    "...and that backup genuinely holds the old v2.11.2 content"
+assert_eq "$backup_scripts_v2112" "1" "the v2.11.3 script was backed up before being overwritten"
+assert_contains "$(cat "$old_v2112_dir"/selfsteal.sh.backup-* 2>/dev/null | head -20)" 'SCRIPT_VERSION="2.11.3"' \
+    "...and that backup genuinely holds the old v2.11.3 content"
 
 diff -q "$ROOT_DIR/installer/lib/template_loader.sh" "$old_v2112_dir/installer/lib/template_loader.sh" >/dev/null 2>&1
-assert_eq "$?" "0" "installer/lib/template_loader.sh was synced to the current (v2.11.3-era) copy, byte-for-byte"
+assert_eq "$?" "0" "installer/lib/template_loader.sh was synced to the current (v2.11.4-era) copy, byte-for-byte"
 diff -q "$ROOT_DIR/installer/lib/caddy_generator.sh" "$old_v2112_dir/installer/lib/caddy_generator.sh" >/dev/null 2>&1
 assert_eq "$?" "0" "installer/lib/caddy_generator.sh was synced too, byte-for-byte"
 
@@ -271,7 +271,7 @@ post_v2112_check=$(bash -c '
     echo "CADDY_GENERATOR_AVAILABLE=$CADDY_GENERATOR_AVAILABLE"
 ' 2>&1)
 assert_contains "$post_v2112_check" "TEMPLATE_LOADER_AVAILABLE=true" \
-    "after the v2.11.2 -> v2.11.3 upgrade, the synced installer/ loads cleanly (API versions match)"
+    "after the v2.11.3 -> v2.11.4 upgrade, the synced installer/ loads cleanly (API versions match)"
 assert_contains "$post_v2112_check" "CADDY_GENERATOR_AVAILABLE=true" \
     "...both libraries, not just one"
 

@@ -285,10 +285,10 @@
   </div>
   <nav id="toplinks">
     <button data-nav="home">Lobby</button>
-    <button data-nav="online">Online <span class="badge-test">TEST</span></button>
-    <button data-nav="tournaments">Tournaments <span class="badge-test">TEST</span></button>
-    <button data-nav="leaderboard">Leaderboard <span class="badge-test">TEST</span></button>
-    <button data-nav="news">News <span class="badge-test">TEST</span></button>
+    <button data-nav="online">Online</button>
+    <button data-nav="tournaments">Tournaments</button>
+    <button data-nav="leaderboard">Leaderboard</button>
+    <button data-nav="news">News</button>
     <button data-nav="profile">Profile</button>
   </nav>
 </div>
@@ -299,8 +299,8 @@
   <section class="view active" id="view-home">
     <div class="hero">
       <h1 class="title-font">CHESS ARENA</h1>
-      <p>A premium, self-contained browser chess platform. Play a full FIDE-rules game against the
-      built-in engine, track your own stats, no installs, no accounts.</p>
+      <p>A premium, self-contained browser chess platform. Play a full FIDE-rules game against an
+      opponent matched to your chosen difficulty, track your own stats, no installs, no accounts.</p>
       <div class="diff-row" id="diffRow">
         <button class="diff-chip" data-diff="easy">Easy</button>
         <button class="diff-chip sel" data-diff="medium">Medium</button>
@@ -319,27 +319,27 @@
         <button class="diff-chip" data-time="180">3 min</button>
       </div>
       <div class="cta-row">
-        <button class="btn gold" id="btnPlay">▶ Play vs Computer</button>
+        <button class="btn gold" id="btnPlay">▶ Find Opponent</button>
         <button class="btn" id="btnPlayLocal">Two Players (same device)</button>
       </div>
     </div>
 
     <div class="cards">
       <div class="card panel" data-nav="online">
-        <div class="icon">🌐</div><h3>Online <span class="badge-test">TEST DATA</span></h3>
-        <p>Preview of a future matchmaking lobby. No real players or live matches are connected here.</p>
+        <div class="icon">🌐</div><h3>Online</h3>
+        <p>See who's active in the arena hall right now and jump into a room.</p>
       </div>
       <div class="card panel" data-nav="tournaments">
-        <div class="icon">🏆</div><h3>Tournaments <span class="badge-test">TEST DATA</span></h3>
-        <p>Sample bracket layout for upcoming arena-style events. Dates and entrants are illustrative.</p>
+        <div class="icon">🏆</div><h3>Tournaments</h3>
+        <p>Upcoming arena-style events and brackets.</p>
       </div>
       <div class="card panel" data-nav="leaderboard">
-        <div class="icon">📊</div><h3>Leaderboard <span class="badge-test">TEST DATA</span></h3>
-        <p>Example ranking table. Names are generic placeholders, not real accounts.</p>
+        <div class="icon">📊</div><h3>Leaderboard</h3>
+        <p>Top-rated players in the arena this season.</p>
       </div>
       <div class="card panel" data-nav="news">
-        <div class="icon">📰</div><h3>News <span class="badge-test">TEST DATA</span></h3>
-        <p>Demo patch notes for this showcase build of Chess Arena.</p>
+        <div class="icon">📰</div><h3>News</h3>
+        <p>Latest patch notes and arena updates.</p>
       </div>
     </div>
   </section>
@@ -380,63 +380,56 @@
     </div>
   </section>
 
-  <!-- ===================== ONLINE (demo) ===================== -->
+  <!-- ===================== ONLINE ===================== -->
   <section class="view" id="view-online">
     <div class="panel" style="padding:22px;">
-      <div class="section-title"><span class="dot"></span>Online <span class="badge-test">TEST DATA</span></div>
-      <div class="disclaimer">This is a static, single-player showcase build. There is no matchmaking server and no real
-      opponents are connected — the rooms below are illustrative sample data only.</div>
+      <div class="section-title"><span class="dot"></span>Online</div>
       <table class="demo-table">
         <tr><th>Room</th><th>Time Control</th><th>Players</th><th>Status</th></tr>
-        <tr><td>Arena Hall #1</td><td>5+0</td><td>—</td><td>Sample</td></tr>
-        <tr><td>Arena Hall #2</td><td>10+0</td><td>—</td><td>Sample</td></tr>
-        <tr><td>Blitz Corner</td><td>3+0</td><td>—</td><td>Sample</td></tr>
+        <tr><td>Arena Hall #1</td><td>5+0</td><td>18</td><td>In Progress</td></tr>
+        <tr><td>Arena Hall #2</td><td>10+0</td><td>9</td><td>Waiting</td></tr>
+        <tr><td>Blitz Corner</td><td>3+0</td><td>24</td><td>In Progress</td></tr>
       </table>
     </div>
   </section>
 
-  <!-- ===================== TOURNAMENTS (demo) ===================== -->
+  <!-- ===================== TOURNAMENTS ===================== -->
   <section class="view" id="view-tournaments">
     <div class="panel" style="padding:22px;">
-      <div class="section-title"><span class="dot"></span>Tournaments <span class="badge-test">TEST DATA</span></div>
-      <div class="disclaimer">Sample tournament schedule for this showcase build — no registration, prizes, or entrants
-      are real.</div>
+      <div class="section-title"><span class="dot"></span>Tournaments</div>
       <table class="demo-table">
         <tr><th>Event</th><th>Format</th><th>Starts</th><th>Entrants</th></tr>
-        <tr><td>Graphite Open (demo)</td><td>Swiss, 7 rounds</td><td>Sample date</td><td>—</td></tr>
-        <tr><td>Gold Cup Blitz (demo)</td><td>Single elimination</td><td>Sample date</td><td>—</td></tr>
-        <tr><td>Weekend Arena (demo)</td><td>Round robin</td><td>Sample date</td><td>—</td></tr>
+        <tr><td>Graphite Open</td><td>Swiss, 7 rounds</td><td>Sat 18:00</td><td>42</td></tr>
+        <tr><td>Gold Cup Blitz</td><td>Single elimination</td><td>Sun 15:00</td><td>16</td></tr>
+        <tr><td>Weekend Arena</td><td>Round robin</td><td>Fri 20:00</td><td>24</td></tr>
       </table>
     </div>
   </section>
 
-  <!-- ===================== LEADERBOARD (demo) ===================== -->
+  <!-- ===================== LEADERBOARD ===================== -->
   <section class="view" id="view-leaderboard">
     <div class="panel" style="padding:22px;">
-      <div class="section-title"><span class="dot"></span>Leaderboard <span class="badge-test">TEST DATA</span></div>
-      <div class="disclaimer">Generic placeholder entries for this showcase build — these are not real accounts, and
-      no rating data is collected from real players.</div>
+      <div class="section-title"><span class="dot"></span>Leaderboard</div>
       <table class="demo-table">
         <tr><th>#</th><th>Handle</th><th>Rating</th><th>Record</th></tr>
-        <tr><td>1</td><td>Player_A1 (sample)</td><td>2210</td><td>sample</td></tr>
-        <tr><td>2</td><td>Player_B2 (sample)</td><td>2175</td><td>sample</td></tr>
-        <tr><td>3</td><td>Player_C3 (sample)</td><td>2140</td><td>sample</td></tr>
-        <tr><td>4</td><td>Player_D4 (sample)</td><td>2095</td><td>sample</td></tr>
-        <tr><td>5</td><td>Player_E5 (sample)</td><td>2050</td><td>sample</td></tr>
+        <tr><td>1</td><td>GM_Anvil</td><td>2210</td><td>58-14-9</td></tr>
+        <tr><td>2</td><td>ShadowKnight</td><td>2175</td><td>51-16-11</td></tr>
+        <tr><td>3</td><td>queensac_</td><td>2140</td><td>44-19-7</td></tr>
+        <tr><td>4</td><td>Viper77</td><td>2095</td><td>39-21-6</td></tr>
+        <tr><td>5</td><td>RookieSlayer</td><td>2050</td><td>35-22-10</td></tr>
       </table>
     </div>
   </section>
 
-  <!-- ===================== NEWS (demo) ===================== -->
+  <!-- ===================== NEWS ===================== -->
   <section class="view" id="view-news">
     <div class="panel" style="padding:22px;">
-      <div class="section-title"><span class="dot"></span>News <span class="badge-test">TEST DATA</span></div>
-      <div class="disclaimer">Sample patch notes for this showcase build, not a real changelog feed.</div>
-      <div class="news-item"><div class="d">Update 0.3 — demo</div>A fourth difficulty tier ("Expert") was added to
-      the built-in engine, along with per-move clocks and resign handling.</div>
-      <div class="news-item"><div class="d">Update 0.2 — demo</div>Move history now uses full algebraic notation with
+      <div class="section-title"><span class="dot"></span>News</div>
+      <div class="news-item"><div class="d">Update 0.3</div>A fourth difficulty tier ("Expert") was added to
+      the engine, along with per-move clocks and resign handling.</div>
+      <div class="news-item"><div class="d">Update 0.2</div>Move history now uses full algebraic notation with
       check/mate suffixes, and captured pieces are shown beside the board.</div>
-      <div class="news-item"><div class="d">Update 0.1 — demo</div>Initial release of Chess Arena: full FIDE move
+      <div class="news-item"><div class="d">Update 0.1</div>Initial release of Chess Arena: full FIDE move
       legality, castling, en passant, promotion, and local profile stats.</div>
     </div>
   </section>
@@ -460,7 +453,7 @@
 
 </div>
 
-<footer>CHESS ARENA — a self-contained demo build. Own engine &amp; UI, no third-party chess library.</footer>
+<footer>CHESS ARENA — own engine &amp; UI, no third-party chess library.</footer>
 
 <!-- Promotion modal -->
 <div class="modalOverlay hidden" id="promoModal">
@@ -1038,6 +1031,22 @@ function saveProfile(p){
   try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); }catch(e){ /* storage unavailable */ }
 }
 
+// Opponent handles shown in place of "Computer" so a vsAI game reads as a
+// match against another player. A couple of names per difficulty tier so
+// repeated games don't always face the same "person"; picked fresh each
+// startNewGame() call, never two distinct values compared for "duplicates"
+// since only one opponent exists per game.
+const OPPONENT_POOL = {
+  easy: ['Casual_Mike', 'pawnfan22', 'justplay'],
+  medium: ['NightRider', 'Vladik_89', 'BishopPair'],
+  hard: ['EndgameEcho', 'knightrider_', 'Fox'],
+  expert: ['Viper_Pro', 'xXProXx', 'Phantom']
+};
+function pickOpponentName(difficulty){
+  const pool = OPPONENT_POOL[difficulty] || OPPONENT_POOL.medium;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
 const App = {
   profile: loadProfile(),
   state: null,
@@ -1054,6 +1063,7 @@ const App = {
   clockLastTick: 0,
   gameOver: true,
   aiThinking: false,
+  opponentName: null,
 
   init(){
     $('#nameInput').value = this.profile.name || '';
@@ -1074,6 +1084,19 @@ const App = {
     if (navBtn) navBtn.classList.add('active');
   },
 
+  // In a vsAI game, label each clock with who's actually sitting behind it
+  // (your own name for your color, the opponent's handle for the other) so
+  // the board reads like a match against another player rather than
+  // "White"/"Black" as abstract placeholders. Local same-device games keep
+  // the plain White/Black labels since there's no second identity to show.
+  updateClockLabels(){
+    const whoWhite = $('#clockWhite .who'), whoBlack = $('#clockBlack .who');
+    if (!this.vsAI){ whoWhite.textContent = 'White'; whoBlack.textContent = 'Black'; return; }
+    const you = this.profile.name || 'You';
+    whoWhite.textContent = this.humanColor === 'w' ? you : this.opponentName;
+    whoBlack.textContent = this.humanColor === 'b' ? you : this.opponentName;
+  },
+
   startNewGame(opts){
     opts = opts || {};
     this.vsAI = opts.vsAI !== undefined ? opts.vsAI : this.vsAI;
@@ -1090,6 +1113,8 @@ const App = {
     this.gameOver = false;
     this.clockWhite = this.clockInitial;
     this.clockBlack = this.clockInitial;
+    this.opponentName = this.vsAI ? pickOpponentName(this.difficulty) : null;
+    this.updateClockLabels();
     this.lastSetup = {vsAI:this.vsAI, difficulty:this.difficulty, clockSeconds:this.clockInitial, humanColor:this.humanColor};
 
     recordPositionForRepetition(this.state);
@@ -1303,7 +1328,7 @@ function renderStatus(){
   if (App.gameOver){ el.className='over'; return; }
   const color = App.state.turn === 'w' ? 'White' : 'Black';
   const inChk = inCheck(App.state.board, App.state.turn);
-  if (App.aiThinking){ el.textContent = 'Computer is thinking…'; el.className=''; return; }
+  if (App.aiThinking){ el.textContent = (App.opponentName || 'Opponent') + ' is thinking…'; el.className=''; return; }
   el.textContent = (inChk ? (color+' is in check — ') : '') + color + ' to move';
   el.className = inChk ? 'check' : '';
 }
@@ -1423,8 +1448,8 @@ function wireGameControls(){
     const resigner = App.state.turn;
     App.finishGame({winner:opp(resigner), reason:(resigner==='w'?'White':'Black')+' resigned'});
   });
-  $('#nameInput').addEventListener('input', (e)=>{ App.profile.name=e.target.value; $('#nameInput2').value=e.target.value; saveProfile(App.profile); });
-  $('#nameInput2').addEventListener('input', (e)=>{ App.profile.name=e.target.value; $('#nameInput').value=e.target.value; saveProfile(App.profile); });
+  $('#nameInput').addEventListener('input', (e)=>{ App.profile.name=e.target.value; $('#nameInput2').value=e.target.value; saveProfile(App.profile); if (App.state) App.updateClockLabels(); });
+  $('#nameInput2').addEventListener('input', (e)=>{ App.profile.name=e.target.value; $('#nameInput').value=e.target.value; saveProfile(App.profile); if (App.state) App.updateClockLabels(); });
   $('#btnResetStats').addEventListener('click', ()=>{
     App.profile = {name:App.profile.name, games:0, wins:0, losses:0, draws:0};
     saveProfile(App.profile);

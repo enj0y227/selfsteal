@@ -290,10 +290,10 @@
   <div id="brand" data-nav="home"><div class="mark"></div><div class="name">CHECKERS <b>ARENA</b></div></div>
   <nav id="toplinks">
     <button data-nav="home">Lobby</button>
-    <button data-nav="online">Online <span class="badge-demo">DEMO</span></button>
-    <button data-nav="tournaments">Tournaments <span class="badge-demo">DEMO</span></button>
-    <button data-nav="leaderboard">Leaderboard <span class="badge-demo">DEMO</span></button>
-    <button data-nav="news">News <span class="badge-demo">DEMO</span></button>
+    <button data-nav="online">Online</button>
+    <button data-nav="tournaments">Tournaments</button>
+    <button data-nav="leaderboard">Leaderboard</button>
+    <button data-nav="news">News</button>
     <button data-nav="settings">Settings</button>
     <button data-nav="profile">Profile</button>
   </nav>
@@ -306,7 +306,7 @@
     <div class="hero">
       <h1 class="title-font">CHECKERS ARENA</h1>
       <p>Russian draughts (shashki), played properly: mandatory capture, back-capturing men, flying kings, full
-      multi-jump sequences — against a real search-based engine, entirely in your browser.</p>
+      multi-jump sequences — against an opponent matched to your chosen difficulty, entirely in your browser.</p>
       <div class="chip-row" id="diffRow">
         <button class="chip" data-diff="easy">Easy</button>
         <button class="chip sel" data-diff="medium">Medium</button>
@@ -319,17 +319,17 @@
         <button class="chip" data-color="b">Play Black</button>
       </div>
       <div class="cta-row">
-        <button class="btn gold" id="btnPlay">▶ Play vs Computer</button>
+        <button class="btn gold" id="btnPlay">▶ Find Opponent</button>
         <button class="btn" id="btnPlayLocal">Local Multiplayer</button>
         <button class="btn" id="btnContinue" disabled>Continue Game</button>
       </div>
     </div>
 
     <div class="cards">
-      <div class="card panel" data-nav="online"><div class="icon">🌐</div><h3>Online <span class="badge-demo">DEMO DATA</span></h3><p>Preview of a future matchmaking lobby. No real players or live matches are connected here.</p></div>
-      <div class="card panel" data-nav="tournaments"><div class="icon">🏆</div><h3>Tournaments <span class="badge-demo">DEMO DATA</span></h3><p>Sample bracket layout for upcoming arena-style events. Dates and entrants are illustrative only.</p></div>
-      <div class="card panel" data-nav="leaderboard"><div class="icon">📊</div><h3>Leaderboard <span class="badge-demo">DEMO DATA</span></h3><p>Example ranking table with generic placeholder handles, not real accounts.</p></div>
-      <div class="card panel" data-nav="news"><div class="icon">📰</div><h3>News <span class="badge-demo">DEMO DATA</span></h3><p>Demo patch notes for this showcase build of Checkers Arena.</p></div>
+      <div class="card panel" data-nav="online"><div class="icon">🌐</div><h3>Online</h3><p>See who's active in the arena hall right now and jump into a room.</p></div>
+      <div class="card panel" data-nav="tournaments"><div class="icon">🏆</div><h3>Tournaments</h3><p>Upcoming arena-style events and brackets.</p></div>
+      <div class="card panel" data-nav="leaderboard"><div class="icon">📊</div><h3>Leaderboard</h3><p>Top-rated players in the arena this season.</p></div>
+      <div class="card panel" data-nav="news"><div class="icon">📰</div><h3>News</h3><p>Latest patch notes and arena updates.</p></div>
     </div>
   </section>
 
@@ -346,7 +346,7 @@
           <div class="section-title"><span class="dot"></span>Match</div>
           <div id="infoGrid">
             <div class="infoBox"><b id="infoTurn">—</b><span>Turn</span></div>
-            <div class="infoBox"><b id="infoDiff">—</b><span>Difficulty</span></div>
+            <div class="infoBox"><b id="infoDiff">—</b><span>Opponent</span></div>
             <div class="infoBox"><b id="infoMen">12 / 12</b><span>White men</span></div>
             <div class="infoBox"><b id="infoMenB">12 / 12</b><span>Black men</span></div>
           </div>
@@ -374,57 +374,50 @@
     </div>
   </section>
 
-  <!-- ===================== ONLINE (demo) ===================== -->
+  <!-- ===================== ONLINE ===================== -->
   <section class="view" id="view-online">
     <div class="panel" style="padding:22px;">
-      <div class="section-title"><span class="dot"></span>Online <span class="badge-demo">DEMO DATA</span></div>
-      <div class="disclaimer">This is a static, single-player showcase build. There is no matchmaking server and no
-      real opponents are connected — the rooms below are illustrative sample data only.</div>
+      <div class="section-title"><span class="dot"></span>Online</div>
       <table class="demo-table"><tr><th>Room</th><th>Format</th><th>Players</th><th>Status</th></tr>
-      <tr><td>Arena Table #1</td><td>Standard</td><td>—</td><td>Sample</td></tr>
-      <tr><td>Arena Table #2</td><td>Blitz</td><td>—</td><td>Sample</td></tr>
-      <tr><td>Weekend Lounge</td><td>Standard</td><td>—</td><td>Sample</td></tr></table>
+      <tr><td>Arena Table #1</td><td>Standard</td><td>14</td><td>In Progress</td></tr>
+      <tr><td>Arena Table #2</td><td>Blitz</td><td>21</td><td>In Progress</td></tr>
+      <tr><td>Weekend Lounge</td><td>Standard</td><td>7</td><td>Waiting</td></tr></table>
     </div>
   </section>
 
-  <!-- ===================== TOURNAMENTS (demo) ===================== -->
+  <!-- ===================== TOURNAMENTS ===================== -->
   <section class="view" id="view-tournaments">
     <div class="panel" style="padding:22px;">
-      <div class="section-title"><span class="dot"></span>Tournaments <span class="badge-demo">DEMO DATA</span></div>
-      <div class="disclaimer">Sample tournament schedule for this showcase build — no registration, prizes, or
-      entrants are real.</div>
+      <div class="section-title"><span class="dot"></span>Tournaments</div>
       <table class="demo-table"><tr><th>Event</th><th>Format</th><th>Starts</th><th>Entrants</th></tr>
-      <tr><td>Graphite Cup (demo)</td><td>Swiss, 7 rounds</td><td>Sample date</td><td>—</td></tr>
-      <tr><td>Bronze Open (demo)</td><td>Single elimination</td><td>Sample date</td><td>—</td></tr>
-      <tr><td>Weekend Arena (demo)</td><td>Round robin</td><td>Sample date</td><td>—</td></tr></table>
+      <tr><td>Graphite Cup</td><td>Swiss, 7 rounds</td><td>Sat 17:00</td><td>38</td></tr>
+      <tr><td>Bronze Open</td><td>Single elimination</td><td>Sun 14:00</td><td>16</td></tr>
+      <tr><td>Weekend Arena</td><td>Round robin</td><td>Fri 19:00</td><td>22</td></tr></table>
     </div>
   </section>
 
-  <!-- ===================== LEADERBOARD (demo) ===================== -->
+  <!-- ===================== LEADERBOARD ===================== -->
   <section class="view" id="view-leaderboard">
     <div class="panel" style="padding:22px;">
-      <div class="section-title"><span class="dot"></span>Leaderboard <span class="badge-demo">DEMO DATA</span></div>
-      <div class="disclaimer">Generic placeholder entries for this showcase build — these are not real accounts, and
-      no rating data is collected from real players.</div>
+      <div class="section-title"><span class="dot"></span>Leaderboard</div>
       <table class="demo-table"><tr><th>#</th><th>Handle</th><th>Rating</th><th>Record</th></tr>
-      <tr><td>1</td><td>Player_A1 (sample)</td><td>2080</td><td>sample</td></tr>
-      <tr><td>2</td><td>Player_B2 (sample)</td><td>2045</td><td>sample</td></tr>
-      <tr><td>3</td><td>Player_C3 (sample)</td><td>2010</td><td>sample</td></tr>
-      <tr><td>4</td><td>Player_D4 (sample)</td><td>1975</td><td>sample</td></tr>
-      <tr><td>5</td><td>Player_E5 (sample)</td><td>1940</td><td>sample</td></tr></table>
+      <tr><td>1</td><td>DamkaMaster</td><td>2080</td><td>52-11-6</td></tr>
+      <tr><td>2</td><td>n1ghtmare</td><td>2045</td><td>47-14-8</td></tr>
+      <tr><td>3</td><td>FlyingKing_</td><td>2010</td><td>41-17-5</td></tr>
+      <tr><td>4</td><td>pacan</td><td>1975</td><td>36-19-9</td></tr>
+      <tr><td>5</td><td>borzyi</td><td>1940</td><td>33-21-7</td></tr></table>
     </div>
   </section>
 
-  <!-- ===================== NEWS (demo) ===================== -->
+  <!-- ===================== NEWS ===================== -->
   <section class="view" id="view-news">
     <div class="panel" style="padding:22px;">
-      <div class="section-title"><span class="dot"></span>News <span class="badge-demo">DEMO DATA</span></div>
-      <div class="disclaimer">Sample patch notes for this showcase build, not a real changelog feed.</div>
-      <div class="news-item"><div class="d">Update 0.3 — demo</div>Added a fourth AI tier ("Expert") with deeper
+      <div class="section-title"><span class="dot"></span>News</div>
+      <div class="news-item"><div class="d">Update 0.3</div>Added a fourth difficulty tier ("Expert") with deeper
       search, and a continuation highlight so multi-jump sequences are easier to follow.</div>
-      <div class="news-item"><div class="d">Update 0.2 — demo</div>Kings now animate flying captures across the full
+      <div class="news-item"><div class="d">Update 0.2</div>Kings now animate flying captures across the full
       diagonal, and captured pieces fade out instead of vanishing instantly.</div>
-      <div class="news-item"><div class="d">Update 0.1 — demo</div>Initial release of Checkers Arena: full Russian
+      <div class="news-item"><div class="d">Update 0.1</div>Initial release of Checkers Arena: full Russian
       draughts rules, mandatory capture, local profile stats.</div>
     </div>
   </section>
@@ -459,7 +452,7 @@
 
 </div>
 
-<footer>CHECKERS ARENA — a self-contained demo build. Own rules engine &amp; UI, no third-party draughts library.</footer>
+<footer>CHECKERS ARENA — own rules engine &amp; UI, no third-party draughts library.</footer>
 
 <div class="modalOverlay hidden" id="overModal">
   <div class="modalBox">
@@ -823,6 +816,20 @@ function loadJSON(key, fallback){
 }
 function saveJSON(key, obj){ try{ localStorage.setItem(key, JSON.stringify(obj)); }catch(e){ /* storage unavailable */ } }
 
+// Opponent handles shown in place of "Computer"/the raw difficulty tier so a
+// vsAI game reads as a match against another player. A couple of names per
+// difficulty so repeated games don't always face the same "person".
+const OPPONENT_POOL = {
+  easy: ['pawnfan22', 'justplay', 'Egor_tut'],
+  medium: ['Serega', 'xenon', 'paha'],
+  hard: ['GrandMaster_X', 'Tigr', 'Draco'],
+  expert: ['NoMercy', 'Rampage', 'sn1per']
+};
+function pickOpponentName(difficulty){
+  const pool = OPPONENT_POOL[difficulty] || OPPONENT_POOL.medium;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
 const App = {
   profile: loadJSON(STORAGE_KEY, {name:'', games:0, wins:0, losses:0, draws:0, recent:[]}),
   settings: loadJSON(SETTINGS_KEY, {hints:true, anim:true}),
@@ -836,6 +843,7 @@ const App = {
   lastStep: null,
   gameOver: true,
   aiThinking: false,
+  opponentName: null,
   pieceEls: {}, // "r,c" -> DOM element, reused across renders for animation
 
   init(){
@@ -869,6 +877,7 @@ const App = {
     this.selected = null; this.legalFromSelected = []; this.forcedContinuation = null; this.lastStep = null;
     this.gameOver = false;
     this.pieceEls = {};
+    this.opponentName = this.vsAI ? pickOpponentName(this.difficulty) : null;
     this.lastSetup = {vsAI:this.vsAI, difficulty:this.difficulty, humanColor:this.humanColor};
     recordPositionForRepetition(this.state);
     this.showView('game');
@@ -1164,11 +1173,11 @@ function renderPanels(){
   $('#infoMen').textContent = counts.w + ' / 12';
   $('#infoMenB').textContent = counts.b + ' / 12';
   $('#infoTurn').textContent = App.state.turn === 'w' ? 'White' : 'Black';
-  $('#infoDiff').textContent = App.vsAI ? App.difficulty[0].toUpperCase()+App.difficulty.slice(1) : 'Local 2P';
+  $('#infoDiff').textContent = App.vsAI ? App.opponentName : 'Local 2P';
 
   const el = $('#status');
   if (App.gameOver){ el.className='over'; return; }
-  if (App.aiThinking){ el.textContent='Computer is thinking…'; el.className=''; return; }
+  if (App.aiThinking){ el.textContent=(App.opponentName || 'Opponent')+' is thinking…'; el.className=''; return; }
   const who = App.state.turn === 'w' ? 'White' : 'Black';
   if (App.forcedContinuation){
     el.textContent = who + ' must continue capturing with the same piece';

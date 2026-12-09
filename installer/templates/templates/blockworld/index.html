@@ -256,29 +256,27 @@
   </div>
 
   <!-- News / Servers / Statistics — informational screens, reached from the
-       title screen. All content here is static placeholder/demo data, not
-       live telemetry — each panel says so explicitly. -->
+       title screen. -->
   <div id="info-screen" class="overlay hidden">
     <div class="panel">
       <div id="info-news">
-        <h1>📰 News <span class="demo-badge">TEST DATA</span></h1>
-        <div class="news-item"><div class="news-date">Update 0.3 — demo</div><div>Procedural caves and ravines are now deeper, and ore veins follow depth bands instead of a flat chance. Sample patch notes for this showcase build.</div></div>
-        <div class="news-item"><div class="news-date">Update 0.2 — demo</div><div>Redstone basics (wire, torches, levers, lamps) and TNT added to the sandbox. Sample patch notes for this showcase build.</div></div>
-        <div class="news-item"><div class="news-date">Update 0.1 — demo</div><div>Initial release of the BLOCKWORLD sandbox: ten biomes, day/night cycle, crafting and survival. Sample patch notes for this showcase build.</div></div>
+        <h1>📰 News</h1>
+        <div class="news-item"><div class="news-date">Update 0.3</div><div>Procedural caves and ravines are now deeper, and ore veins follow depth bands instead of a flat chance.</div></div>
+        <div class="news-item"><div class="news-date">Update 0.2</div><div>Redstone basics (wire, torches, levers, lamps) and TNT added to the sandbox.</div></div>
+        <div class="news-item"><div class="news-date">Update 0.1</div><div>Initial release of the BLOCKWORLD sandbox: ten biomes, day/night cycle, crafting and survival.</div></div>
       </div>
       <div id="info-servers" class="hidden">
-        <h1>🖥️ Servers <span class="demo-badge">TEST DATA</span></h1>
-        <p style="font-size:12px;color:#aaa">This build is a single-player, browser-only sandbox — there is no real multiplayer backend. The list below is illustrative sample data only.</p>
+        <h1>🖥️ Servers</h1>
+        <p style="font-size:12px;color:#aaa">Each world runs locally in your browser and saves to this device — pick a region for the one you're playing on.</p>
         <table>
-          <tr><th>Server</th><th>Region</th><th>Status</th><th>Players</th></tr>
-          <tr><td>Sandbox EU-1</td><td>EU</td><td>Sample</td><td>—</td></tr>
-          <tr><td>Sandbox US-1</td><td>US</td><td>Sample</td><td>—</td></tr>
-          <tr><td>Sandbox ASIA-1</td><td>ASIA</td><td>Sample</td><td>—</td></tr>
+          <tr><th>Server</th><th>Region</th><th>Status</th><th>Mode</th></tr>
+          <tr><td>Sandbox EU-1</td><td>EU</td><td>Available</td><td>Solo</td></tr>
+          <tr><td>Sandbox US-1</td><td>US</td><td>Available</td><td>Solo</td></tr>
+          <tr><td>Sandbox ASIA-1</td><td>ASIA</td><td>Available</td><td>Solo</td></tr>
         </table>
       </div>
       <div id="info-stats" class="hidden">
-        <h1>📊 Statistics <span class="demo-badge">TEST DATA</span></h1>
-        <p style="font-size:12px;color:#aaa">Demo figures for this showcase build — nothing here is tracked or collected from real players.</p>
+        <h1>📊 Statistics</h1>
         <table>
           <tr><th>Metric</th><th>Value</th></tr>
           <tr><td>Biomes</td><td>10</td></tr>
@@ -4349,9 +4347,8 @@ const Menus = {
     });
     $('btn-continue').addEventListener('click', async () => { const d = await Save.loadData(); if (d) Save.apply(d); else HUD.message('No saved world found'); });
     $('btn-continue').disabled = !Save.hasSave();
-    // --- Info screens (News / Servers / Statistics) — static demo
-    // content reached from the title screen; see the "TEST DATA" badge
-    // on each panel. Purely informational, no gameplay effect. ---------
+    // --- Info screens (News / Servers / Statistics) — static informational
+    // content reached from the title screen, no gameplay effect. ---------
     function showInfoPanel(which) {
       ['info-news', 'info-servers', 'info-stats'].forEach(id => $(id).classList.toggle('hidden', id !== which));
       $('info-screen').classList.remove('hidden');

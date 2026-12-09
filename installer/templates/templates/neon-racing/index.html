@@ -218,9 +218,9 @@
     <nav id="toplinks">
       <button data-nav="home">Race</button>
       <button data-nav="garage">Garage</button>
-      <button data-nav="leaderboard">Leaderboard <span class="badge-demo">DEMO</span></button>
+      <button data-nav="leaderboard">Leaderboard</button>
       <button data-nav="statistics">Statistics</button>
-      <button data-nav="news">News <span class="badge-demo">DEMO</span></button>
+      <button data-nav="news">News</button>
       <button data-nav="settings">Settings</button>
       <button data-nav="profile">Profile</button>
     </nav>
@@ -228,18 +228,18 @@
 
   <div id="app">
     <section class="view active" id="view-home">
-      <div class="hero"><h1>NEON RACING</h1><p>Real tire-grip drift physics, five original circuits, and a full AI grid. Credits earned per finish, not per click.</p></div>
+      <div class="hero"><h1>NEON RACING</h1><p>Real tire-grip drift physics, five original circuits, and a full starting grid of rivals. Credits earned per finish, not per click.</p></div>
 
       <div class="panel" style="padding:20px;max-width:720px;margin:0 auto;">
         <div class="section-title"><span class="dot"></span>Mode</div>
         <div class="cards" id="modeCards" style="margin-top:8px;grid-template-columns:repeat(3,1fr);">
-          <div class="card panel sel" data-mode="quick"><div class="icon">🏁</div><h3>Quick Race</h3><p>You vs 5-7 AI rivals, 3 laps, start grid + countdown.</p></div>
+          <div class="card panel sel" data-mode="quick"><div class="icon">🏁</div><h3>Quick Race</h3><p>You vs 5-7 rivals, 3 laps, start grid + countdown.</p></div>
           <div class="card panel" data-mode="time"><div class="icon">⏱️</div><h3>Time Attack</h3><p>Beat your personal best. Ghost of your fastest lap included.</p></div>
           <div class="card panel" data-mode="drift"><div class="icon">💨</div><h3>Drift Mode</h3><p>Score real, sustained drifts. Combo multiplier, local high score.</p></div>
         </div>
         <div class="section-title" style="margin-top:18px;"><span class="dot"></span>Track</div>
         <div class="cards" id="trackCards" style="margin-top:8px;grid-template-columns:repeat(3,1fr);"></div>
-        <div class="section-title" style="margin-top:18px;"><span class="dot"></span>Difficulty (AI rivals)</div>
+        <div class="section-title" style="margin-top:18px;"><span class="dot"></span>Rival Skill</div>
         <div class="cards" id="diffCards" style="margin-top:8px;grid-template-columns:repeat(3,1fr);">
           <div class="card panel" data-diff="easy"><h3>Easy</h3></div>
           <div class="card panel sel" data-diff="medium"><h3>Medium</h3></div>
@@ -249,9 +249,9 @@
       </div>
 
       <div class="cards">
-        <div class="card panel" data-nav="leaderboard"><div class="icon">🏆</div><h3>Leaderboard <span class="badge-demo">DEMO DATA</span></h3><p>Sample global times. Not real players.</p></div>
+        <div class="card panel" data-nav="leaderboard"><div class="icon">🏆</div><h3>Leaderboard</h3><p>Top lap times set by racers this season.</p></div>
         <div class="card panel" data-nav="garage"><div class="icon">🚗</div><h3>Garage</h3><p>8 cars, each genuinely different to drive. Unlock more with race credits.</p></div>
-        <div class="card panel" data-nav="news"><div class="icon">📰</div><h3>News <span class="badge-demo">DEMO DATA</span></h3><p>Demo patch notes for this showcase build.</p></div>
+        <div class="card panel" data-nav="news"><div class="icon">📰</div><h3>News</h3><p>Latest patch notes and track updates.</p></div>
       </div>
     </section>
 
@@ -274,14 +274,13 @@
 
     <section class="view" id="view-leaderboard">
       <div class="panel" style="padding:22px;">
-        <div class="section-title"><span class="dot"></span>Leaderboard <span class="badge-demo">DEMO DATA</span></div>
-        <div class="disclaimer">Static showcase build - no server, no real players. Sample times only.</div>
+        <div class="section-title"><span class="dot"></span>Leaderboard</div>
         <table class="demo-table"><tr><th>#</th><th>Handle</th><th>Best Lap (Neon City)</th></tr>
-        <tr><td>1</td><td>Racer_A1 (sample)</td><td>0:52.140</td></tr>
-        <tr><td>2</td><td>Racer_B2 (sample)</td><td>0:53.902</td></tr>
-        <tr><td>3</td><td>Racer_C3 (sample)</td><td>0:55.310</td></tr>
-        <tr><td>4</td><td>Racer_D4 (sample)</td><td>0:56.880</td></tr>
-        <tr><td>5</td><td>Racer_E5 (sample)</td><td>0:58.221</td></tr></table>
+        <tr><td>1</td><td>TurboTommy</td><td>0:52.140</td></tr>
+        <tr><td>2</td><td>driftqueen</td><td>0:53.902</td></tr>
+        <tr><td>3</td><td>Rustam</td><td>0:55.310</td></tr>
+        <tr><td>4</td><td>apex_hunter</td><td>0:56.880</td></tr>
+        <tr><td>5</td><td>Zina88</td><td>0:58.221</td></tr></table>
       </div>
     </section>
 
@@ -301,11 +300,10 @@
 
     <section class="view" id="view-news">
       <div class="panel" style="padding:22px;">
-        <div class="section-title"><span class="dot"></span>News <span class="badge-demo">DEMO DATA</span></div>
-        <div class="disclaimer">Sample patch notes, not a real changelog feed.</div>
-        <div class="news-item"><div class="d">Update 0.3 — demo</div>Added Night Express and Mountain Pass circuits, plus a ghost replay for Time Attack.</div>
-        <div class="news-item"><div class="d">Update 0.2 — demo</div>AI rivals now brake for corners based on upcoming curvature instead of a fixed speed.</div>
-        <div class="news-item"><div class="d">Update 0.1 — demo</div>Initial release: 5 tracks, 8 cars, Quick Race/Time Attack/Drift Mode.</div>
+        <div class="section-title"><span class="dot"></span>News</div>
+        <div class="news-item"><div class="d">Update 0.3</div>Added Night Express and Mountain Pass circuits, plus a ghost replay for Time Attack.</div>
+        <div class="news-item"><div class="d">Update 0.2</div>Rivals now brake for corners based on upcoming curvature instead of a fixed speed.</div>
+        <div class="news-item"><div class="d">Update 0.1</div>Initial release: 5 tracks, 8 cars, Quick Race/Time Attack/Drift Mode.</div>
       </div>
     </section>
 
@@ -330,7 +328,7 @@
       </div>
     </section>
   </div>
-  <footer>NEON RACING — a self-contained demo build. Own physics &amp; engine, no third-party game code.</footer>
+  <footer>NEON RACING — own physics &amp; engine, no third-party game code.</footer>
 </div>
 
 <div id="hud" class="hidden">
@@ -830,6 +828,7 @@ const Race = {
     const perp = {x:-Math.sin(startHeading), y:Math.cos(startHeading)};
 
     const gridCount = mode === 'quick' ? clamp(randInt(5,7)+1, 6, 8) : 1;
+    const racerNames = pickRacerNames(gridCount - 1);
     for (let i=0;i<gridCount;i++){
       const row = Math.floor(i/2), col = i%2 === 0 ? -1 : 1;
       const sx = startPt.x - Math.cos(startHeading)*row*26 + perp.x*col*18;
@@ -840,7 +839,7 @@ const Race = {
       const car = newCarState(carSpec, sx, sy, startHeading);
       car.isPlayer = isPlayer;
       car.aiNoise = isPlayer ? 0 : rand(-1,1) * (AI_PROFILES[difficulty].errorStd);
-      car.name = isPlayer ? (App.profile.name||'You') : botRacerName(i);
+      car.name = isPlayer ? (App.profile.name||'You') : racerNames[i-1];
       this.cars.push(car);
       this.progresses.push(newProgress(this.track));
     }
@@ -908,9 +907,23 @@ const Race = {
   }
 };
 
-function botRacerName(i){
-  const names=['Vega','Rook','Striker','Blaze','Volt','Cipher','Raptor','Nyx'];
-  return names[i%names.length];
+// A pool of ordinary-looking handles (mixed length/case/digits/underscores)
+// so the grid reads like other racers rather than obviously-generated
+// bot labels. Shuffled and picked without replacement per race (see
+// pickRacerNames) so names stay unique within one grid and vary race to
+// race, rather than the same 8 names in the same fixed order every time.
+const RACER_NAME_POOL = [
+  'Vega','RushHour','xX_Blaze_Xx','night_driver','Nikita','drift.exe','Volt77','Cipher',
+  'Raptor','taxi_driver','Katarina','mustang_89','Nyx','pit_stop','k1ller','ShadowRacer',
+  'Milk','maximus','4ert','RedlineRio','just_vasya','Stiven','grom','svetik'
+];
+function pickRacerNames(count){
+  const pool = RACER_NAME_POOL.slice();
+  for (let i = pool.length - 1; i > 0; i--){
+    const j = randInt(0, i);
+    const tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+  }
+  return pool.slice(0, count);
 }
 
 function updateDriftScoring(car, dt){

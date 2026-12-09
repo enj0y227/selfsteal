@@ -8,7 +8,7 @@
 # ╚════════════════════════════════════════════════════════════════╝
 # VERSION=2.11.3
 
-SCRIPT_VERSION="2.11.3"
+SCRIPT_VERSION="2.11.4"
 
 # Handle @ prefix for consistency with other scripts
 if [ $# -gt 0 ] && [ "$1" = "@" ]; then

@@ -86,15 +86,17 @@ assert_success "blockworld/index.html has its own BLOCKWORLD title" \
 for section in "info-news" "info-servers" "info-stats"; do
     assert_success "blockworld/index.html has a '$section' panel" grep -q "id=\"$section\"" "$BLOCKWORLD_DIR/index.html"
 done
-demo_badges=$(grep -o 'class="demo-badge">TEST DATA' "$BLOCKWORLD_DIR/index.html" | wc -l | tr -d ' ')
-assert_eq "$demo_badges" "3" "News/Servers/Statistics are each marked with a TEST DATA badge (3 badges)"
+demo_badges=$(grep -o 'class="demo-badge"' "$BLOCKWORLD_DIR/index.html" | wc -l | tr -d ' ')
+assert_eq "$demo_badges" "0" "News/Servers/Statistics no longer show a TEST DATA badge"
+assert_failure "blockworld/index.html does not claim to be a demo/showcase build" \
+    grep -qiE 'showcase build|demo figures|TEST DATA|this build is a single-player' "$BLOCKWORLD_DIR/index.html"
 
 # No absolute-root resource references (so the page keeps working when
 # Caddy serves it from a template subpath rather than the site root).
 assert_failure "blockworld/index.html has no absolute '/'-rooted src= or href=" \
     grep -qE '(src|href)="/[^/]' "$BLOCKWORLD_DIR/index.html"
 
-suite "chess-arena — self-contained, own engine, demo sections"
+suite "chess-arena — self-contained, own engine, online-style sections"
 
 CHESS_DIR="$ROOT_DIR/$path3"
 assert_success "chess-arena/index.html has its own CHESS ARENA title" \
@@ -112,16 +114,17 @@ assert_failure "chess-arena has no package.json / node_modules (static site, no 
 for section in "view-online" "view-tournaments" "view-leaderboard" "view-news"; do
     assert_success "chess-arena/index.html has a '$section' section" grep -q "id=\"$section\"" "$CHESS_DIR/index.html"
 done
-chess_badges=$(grep -o 'badge-test' "$CHESS_DIR/index.html" | wc -l | tr -d ' ')
-assert_success "Online/Tournaments/Leaderboard/News are marked TEST DATA (several badges present)" \
-    bash -c '[ "$1" -ge 4 ]' _ "$chess_badges"
+chess_badges=$(grep -o 'class="badge-test"' "$CHESS_DIR/index.html" | wc -l | tr -d ' ')
+assert_eq "$chess_badges" "0" "Online/Tournaments/Leaderboard/News no longer show TEST badges"
+assert_failure "chess-arena/index.html does not claim to be a showcase/demo build or mention Computer as the opponent" \
+    grep -qiE 'showcase build|not real accounts|Play vs Computer|Computer is thinking|\(sample\)' "$CHESS_DIR/index.html"
 
 # Core FIDE-rule mechanics must be implemented in the engine, not stubbed.
 for fn in "castleK" "castleQ" "'ep'" "promotion" "checkmate" "stalemate" "threefold repetition" "fifty-move rule"; do
     assert_success "chess-arena/index.html engine references '$fn'" grep -qF "$fn" "$CHESS_DIR/index.html"
 done
 
-suite "checkers-arena — self-contained, own engine (Russian draughts), demo sections"
+suite "checkers-arena — self-contained, own engine (Russian draughts), online-style sections"
 
 CHECKERS_DIR="$ROOT_DIR/$path4"
 assert_success "checkers-arena/index.html has its own CHECKERS ARENA title" \
@@ -139,9 +142,10 @@ assert_failure "checkers-arena has no package.json / node_modules (static site, 
 for section in "view-online" "view-tournaments" "view-leaderboard" "view-news" "view-settings" "view-profile"; do
     assert_success "checkers-arena/index.html has a '$section' section" grep -q "id=\"$section\"" "$CHECKERS_DIR/index.html"
 done
-checkers_badges=$(grep -o 'badge-demo' "$CHECKERS_DIR/index.html" | wc -l | tr -d ' ')
-assert_success "Online/Tournaments/Leaderboard/News are marked DEMO DATA (several badges present)" \
-    bash -c '[ "$1" -ge 4 ]' _ "$checkers_badges"
+checkers_badges=$(grep -o 'class="badge-demo"' "$CHECKERS_DIR/index.html" | wc -l | tr -d ' ')
+assert_eq "$checkers_badges" "0" "Online/Tournaments/Leaderboard/News no longer show DEMO badges"
+assert_failure "checkers-arena/index.html does not claim to be a showcase/demo build or mention Computer as the opponent" \
+    grep -qiE 'showcase build|not real accounts|Play vs Computer|Computer is thinking|\(sample\)|AI tier' "$CHECKERS_DIR/index.html"
 
 # Core Russian-draughts-specific rule mechanics must be implemented in the
 # engine, not stubbed - mandatory capture, back-capture, flying kings,
@@ -150,7 +154,7 @@ for fn in "mandatory capture" "captureOptionsFor" "expandCaptureSequences" "hasF
     assert_success "checkers-arena/index.html engine references '$fn'" grep -qF "$fn" "$CHECKERS_DIR/index.html"
 done
 
-suite "slither-arena — self-contained, own engine, bot AI, demo sections"
+suite "slither-arena — self-contained, own engine, bot AI, online-style sections"
 
 SLITHER_DIR="$ROOT_DIR/$path5"
 assert_success "slither-arena/index.html has its own SLITHER ARENA title" \
@@ -169,9 +173,10 @@ assert_failure "slither-arena has no package.json / node_modules (static site, n
 for section in "view-skins" "view-leaderboard" "view-statistics" "view-news" "view-settings" "view-profile"; do
     assert_success "slither-arena/index.html has a '$section' section" grep -q "id=\"$section\"" "$SLITHER_DIR/index.html"
 done
-slither_badges=$(grep -o 'badge-demo' "$SLITHER_DIR/index.html" | wc -l | tr -d ' ')
-assert_success "Leaderboard/News are marked DEMO DATA (several badges present)" \
-    bash -c '[ "$1" -ge 2 ]' _ "$slither_badges"
+slither_badges=$(grep -o 'class="badge-demo"' "$SLITHER_DIR/index.html" | wc -l | tr -d ' ')
+assert_eq "$slither_badges" "0" "Leaderboard/News no longer show DEMO badges"
+assert_failure "slither-arena/index.html does not claim to be a showcase/demo build or reveal Bot labels in the UI" \
+    grep -qiE 'showcase build|not real players|\(sample\)|Bot count' "$SLITHER_DIR/index.html"
 
 # At least 12 distinct skins, as required.
 skin_count=$(grep -oE "name:\s*'[^']+'" "$SLITHER_DIR/index.html" | wc -l | tr -d ' ')
@@ -184,7 +189,7 @@ for fn in "gridQueryNear" "rebuildGrid" "checkHeadCollision" "BOOST_DRAIN_PER_SE
     assert_success "slither-arena/index.html engine references '$fn'" grep -qF "$fn" "$SLITHER_DIR/index.html"
 done
 
-suite "neon-racing — self-contained, own physics/AI engine, 5 tracks, 8 cars, demo sections"
+suite "neon-racing — self-contained, own physics/AI engine, 5 tracks, 8 cars, online-style sections"
 
 NEON_DIR="$ROOT_DIR/$path6"
 assert_success "neon-racing/index.html has its own NEON RACING title" \
@@ -200,9 +205,10 @@ assert_failure "neon-racing has no package.json / node_modules (static site, no 
 for section in "view-garage" "view-leaderboard" "view-statistics" "view-news" "view-settings" "view-profile"; do
     assert_success "neon-racing/index.html has a '$section' section" grep -q "id=\"$section\"" "$NEON_DIR/index.html"
 done
-neon_badges=$(grep -o 'badge-demo' "$NEON_DIR/index.html" | wc -l | tr -d ' ')
-assert_success "Leaderboard/News are marked DEMO DATA (several badges present)" \
-    bash -c '[ "$1" -ge 2 ]' _ "$neon_badges"
+neon_badges=$(grep -o 'class="badge-demo"' "$NEON_DIR/index.html" | wc -l | tr -d ' ')
+assert_eq "$neon_badges" "0" "Leaderboard/News no longer show DEMO badges"
+assert_failure "neon-racing/index.html does not claim to be a showcase/demo build or say AI Rivals" \
+    grep -qiE 'showcase build|not real players|\(sample\)|AI rival' "$NEON_DIR/index.html"
 
 # At least 5 tracks and 8 cars, as required.
 track_count=$(grep -oE "makeTrack\(" "$NEON_DIR/index.html" | wc -l | tr -d ' ')
@@ -218,7 +224,7 @@ for fn in "updateCarPhysics" "resolveTrackBoundary" "resolveCarCollision" "updat
     assert_success "neon-racing/index.html engine references '$fn'" grep -qF "$fn" "$NEON_DIR/index.html"
 done
 
-suite "tower-defense — self-contained, own simulation engine, 3 maps, demo sections"
+suite "tower-defense — self-contained, own simulation engine, 3 maps, online-style sections"
 
 TD_DIR="$ROOT_DIR/$path7"
 assert_success "tower-defense/index.html has its own TOWER DEFENSE title" \
@@ -234,9 +240,10 @@ assert_failure "tower-defense has no package.json / node_modules (static site, n
 for section in "view-home" "view-leaderboard" "view-statistics" "view-news" "view-settings" "view-profile"; do
     assert_success "tower-defense/index.html has a '$section' section" grep -q "id=\"$section\"" "$TD_DIR/index.html"
 done
-td_badges=$(grep -o 'badge-demo' "$TD_DIR/index.html" | wc -l | tr -d ' ')
-assert_success "Leaderboard/News are marked DEMO DATA (several badges present)" \
-    bash -c '[ "$1" -ge 2 ]' _ "$td_badges"
+td_badges=$(grep -o 'class="badge-demo"' "$TD_DIR/index.html" | wc -l | tr -d ' ')
+assert_eq "$td_badges" "0" "Leaderboard/News no longer show DEMO badges"
+assert_failure "tower-defense/index.html does not claim to be a showcase/demo build" \
+    grep -qiE 'showcase build|not real players|\(sample\)' "$TD_DIR/index.html"
 
 # At least 4 tower types (each with 3 upgrade levels) and 5 enemy types, 3
 # maps and 20 hand-authored waves, as required.
