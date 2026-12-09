@@ -3,13 +3,12 @@
 # ║  Selfsteal - Web Server for Reality Traffic Masking           ║
 # ║  Supports: Caddy (default) and Nginx (--nginx flag)           ║
 # ║                                                                ║
-# ║  Project: gig.ovh                                              ║
 # ║  Author:  enj0y227 (https://github.com/enj0y227)               ║
 # ║  License: MIT                                                  ║
 # ╚════════════════════════════════════════════════════════════════╝
-# VERSION=2.11.2
+# VERSION=2.11.3
 
-SCRIPT_VERSION="2.11.2"
+SCRIPT_VERSION="2.11.3"
 
 # Handle @ prefix for consistency with other scripts
 if [ $# -gt 0 ] && [ "$1" = "@" ]; then
@@ -204,7 +203,7 @@ if [ -f "$TEMPLATE_LOADER_LIB" ]; then
         TEMPLATE_LOADER_AVAILABLE=true
     else
         echo "WARNING: installer/lib/template_loader.sh API version (${TEMPLATE_LOADER_API_VERSION:-unknown}) does not match what this selfsteal.sh needs ($SELFSTEAL_REQUIRES_TEMPLATE_LOADER_API)." >&2
-        echo "WARNING: the manifest-driven template subsystem is disabled for this run. Falling back to the built-in 1-11 template registry." >&2
+        echo "WARNING: the manifest-driven template catalog (space-frontier etc.) is disabled for this run — Website Template Options/the default install pick will report it unavailable rather than silently using the legacy 1-11 registry." >&2
         echo "WARNING: this usually means selfsteal.sh and installer/ were updated out of sync — run '$APP_NAME update' to resync both." >&2
     fi
 fi
@@ -347,7 +346,7 @@ show_help() {
     echo -e "${WHITE}For more information, visit:${NC}"
     echo -e "  ${BLUE}https://github.com/enj0y227/selfsteal${NC}"
     echo
-    echo -e "${GRAY}Project: gig.ovh | Author: enj0y227${NC}"
+    echo -e "${GRAY}Author: enj0y227${NC}"
 }
 
 # Error handler
@@ -5027,18 +5026,32 @@ download_selected_template() {
 }
 
 # Function to show template options (dynamically generated from registry)
-# show_template_options — manifest-ONLY listing. The legacy 1-11
-# built-in registry is deliberately no longer shown here (per explicit
-# instruction: "они нам больше не нужны" — new templates are added via
-# the manifest from now on). template_command() already hard-stops
-# before ever calling this if the manifest isn't reachable, so by the
-# time this runs, fetch_templates_manifest succeeding is the expected
-# case — but it's checked again here too, defensively, rather than
-# assumed.
+# _TEMPLATES_DISPLAY_IDS — populated fresh by show_template_options()
+# every time it draws the menu: index 0 holds the real manifest id the
+# user sees as "1)", index 1 is "2)", etc. Purely a presentation-layer
+# numbering — the manifest's own id (e.g. "space-frontier") never
+# changes, is never numeric, and stays what tpl_resolve/tpl_download
+# actually operate on. template_command()'s case dispatch consults this
+# array to turn a typed "1" back into the real id before doing anything
+# else. Rebuilt every loop iteration, so it's always in sync with
+# whatever show_template_options() most recently printed.
+declare -a _TEMPLATES_DISPLAY_IDS=()
+
+# show_template_options — manifest-ONLY listing, numbered 1), 2), ... in
+# manifest order (see _TEMPLATES_DISPLAY_IDS above) instead of showing
+# the raw id. The legacy 1-11 built-in registry is deliberately no
+# longer shown here (per explicit instruction: "они нам больше не
+# нужны" — new templates are added via the manifest from now on).
+# template_command() already hard-stops before ever calling this if the
+# manifest isn't reachable, so by the time this runs,
+# fetch_templates_manifest succeeding is the expected case — but it's
+# checked again here too, defensively, rather than assumed.
 show_template_options() {
     echo -e "${WHITE}🎨 Website Template Options${NC}"
     echo -e "${GRAY}$(printf '─%.0s' $(seq 1 35))${NC}"
     echo
+
+    _TEMPLATES_DISPLAY_IDS=()
 
     if ! fetch_templates_manifest; then
         _templates_report_unavailable
@@ -5053,10 +5066,12 @@ show_template_options() {
     fi
 
     echo -e "${WHITE}Шаблоны из каталога ($TEMPLATES_REPO):${NC}"
-    local tpl_id tpl_name tpl_desc
+    local tpl_id tpl_name tpl_desc display_num
     while IFS=$'\t' read -r tpl_id tpl_name tpl_desc; do
         [ -n "$tpl_id" ] || continue
-        printf "   ${WHITE}%-22s${NC} ${CYAN}%s${NC} ${GRAY}- %s${NC}\n" "$tpl_id)" "$tpl_name" "$tpl_desc"
+        _TEMPLATES_DISPLAY_IDS+=("$tpl_id")
+        display_num="${#_TEMPLATES_DISPLAY_IDS[@]}"
+        printf "   ${WHITE}%-22s${NC} ${CYAN}%s${NC} ${GRAY}- %s${NC}\n" "${display_num})" "$tpl_name" "$tpl_desc"
     done <<< "$manifest_rows"
 
     echo
@@ -5233,7 +5248,7 @@ template_command() {
         clear
         show_template_options || { read -p "Press Enter to continue..."; return 1; }
 
-        read -p "Select template option [<manifest id>, v, k, r, 0]: " choice
+        read -p "Select template option [<number>, v, k, r, 0]: " choice
 
         case "$choice" in
             v|V)
@@ -5263,6 +5278,26 @@ template_command() {
                 ;;
             0)
                 return 0
+                ;;
+            [1-9]|[1-9][0-9])
+                # Plain user-facing display number (as just printed by
+                # show_template_options, e.g. "1) 🚀 Space Frontier...") —
+                # NOT the manifest's own id. Resolve it through
+                # _TEMPLATES_DISPLAY_IDS (built fresh this same loop
+                # iteration) back to the real id, then dispatch exactly
+                # like any other manifest id. This is a presentation-only
+                # mapping: the real id (e.g. "space-frontier") is still
+                # what tpl_resolve/apply_template_and_restart operate on,
+                # and it is never itself numeric (the manifest schema
+                # already forbids that, so there is no ambiguity with
+                # this display numbering).
+                local display_choice_id="${_TEMPLATES_DISPLAY_IDS[$((choice - 1))]:-}"
+                if [ -n "$display_choice_id" ] && tpl_resolve "$TEMPLATES_MANIFEST_FILE" "$display_choice_id" 2>/dev/null; then
+                    apply_template_and_restart "$display_choice_id"
+                else
+                    log_error "Invalid option!"
+                    sleep 1
+                fi
                 ;;
             *)
                 # Resolve against the manifest — the only catalog this
@@ -6904,7 +6939,7 @@ main_menu() {
         clear
         echo -e "${WHITE}🔗 $server_name for Reality Selfsteal${NC}"
         echo -e "${GRAY}Management System v$SCRIPT_VERSION${NC}"
-        echo -e "${CYAN}Project: gig.ovh | Author: enj0y227${NC}"
+        echo -e "${CYAN}Author: enj0y227${NC}"
         echo -e "${GRAY}$(printf '─%.0s' $(seq 1 40))${NC}"
         echo
 

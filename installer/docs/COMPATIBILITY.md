@@ -62,11 +62,14 @@ tpl_is_legacy_choice() {
 ## Точка интеграции — как это реализовано сейчас
 
 `template_command` (`selfsteal.sh`): больше не имеет ветки
-`[1-9]|10|11)` в `case` вообще — набрав цифру 1-11 в меню, пользователь
-попадает в обычный `*)` (который резолвит против манифеста и,
-закономерно, ничего не находит под чисто-числовым id — манифест их
-отвергает на этапе валидации, см. ниже — и печатает "Invalid option!").
-`r)` теперь зовёт `pick_random_template()` (манифест-only) вместо
+`[1-9]|10|11)` в `case` в смысле легаси-реестра — но плоское число
+("1", "2", ...) всё равно принимается, просто означает теперь совсем
+другое: **порядковый номер показа** в текущем меню, а не легаси-id и не
+сам id манифеста. `show_template_options()` строит на каждой отрисовке
+массив `_TEMPLATES_DISPLAY_IDS` (индекс 0 → "1)", индекс 1 → "2)", ...,
+в порядке `tpl_list`) и печатает `N)` вместо `id)`; `case` разворачивает
+число обратно в реальный id через этот массив **до** `tpl_resolve`.
+`r)` зовёт `pick_random_template()` (манифест-only) вместо
 `$((RANDOM % 11 + 1))`:
 
 ```bash
@@ -79,7 +82,19 @@ case "$choice" in
             _templates_report_unavailable
         fi
         ;;
+    [1-9]|[1-9][0-9])
+        # "1", "2", ... — порядковый номер из _TEMPLATES_DISPLAY_IDS,
+        # НЕ легаси-id и не id манифеста напрямую.
+        display_choice_id="${_TEMPLATES_DISPLAY_IDS[$((choice - 1))]:-}"
+        if [ -n "$display_choice_id" ] && tpl_resolve "$TEMPLATES_MANIFEST_FILE" "$display_choice_id" 2>/dev/null; then
+            apply_template_and_restart "$display_choice_id"
+        else
+            log_error "Invalid option!"
+        fi
+        ;;
     *)
+        # Резерв: ввод реального id манифеста текстом напрямую (меню его
+        # больше не показывает, но tpl_resolve всё равно его примет).
         if tpl_resolve "$TEMPLATES_MANIFEST_FILE" "$choice" 2>/dev/null; then
             apply_template_and_restart "$choice"
         else
@@ -88,6 +103,15 @@ case "$choice" in
         ;;
 esac
 ```
+
+Важно: эта нумерация **только отображение** внутри `template_command`'s
+цикла меню — id в самом манифесте (`space-frontier`) остаётся
+нечисловым, как и требует `tpl_validate_manifest`/`_tpl_id_is_legacy_numeric`
+(см. выше); `tpl_resolve`/`tpl_download` никогда не видят число "1", оно
+разворачивается в реальный id раньше. `--template <1-11>` на командной
+строке (`install_command`'s `FORCE_TEMPLATE`) — **отдельная, не
+связанная система**: это явный легаси-id для `download_template()`, не
+проходит через `_TEMPLATES_DISPLAY_IDS` вообще.
 
 Перед входом в цикл меню `template_command` вызывает
 `fetch_templates_manifest`; при неудаче — `_templates_report_unavailable`
@@ -104,7 +128,9 @@ esac
 на этапе резолва, не парсинга аргумента.
 
 `show_template_options()` теперь показывает **только** строки `tpl_list`
-из манифеста — цикл по легаси `1`..`11` убран из вывода полностью.
+из манифеста, пронумерованные `1)`, `2)`, ... в порядке появления в
+манифесте — ни id манифеста, ни цикл по легаси `1`..`11` в выводе больше
+не фигурируют.
 
 ## Что это даёт
 
