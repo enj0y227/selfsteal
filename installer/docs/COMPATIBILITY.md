@@ -150,29 +150,55 @@ version", а `--version` всё равно отрабатывает (дегра�
 
 ---
 
-## Случайный выбор шаблонов — спроектировано, не активировано
+## Случайный выбор шаблонов — АКТИВИРОВАНО для install_command
 
-`pick_random_template()` (`selfsteal.sh`) реализует и тестирует схему, но
-**не вызывается** ни из `r)` в `template_command`, ни из дефолтного пути
-`install_command` без `--template` — оба по-прежнему используют только
-`$((RANDOM % 11 + 1))`, как в v2.11.2. Подтверждено тестом, считающим
-упоминания функции в файле (ровно 2: заголовок-комментарий и
-определение — значит нигде не вызывается).
+`pick_random_template()` (`selfsteal.sh`) is now called — via the
+`resolve_random_template_choice()` helper — from `install_command`'s
+default (no `--template`) path and its invalid/unresolvable-`--template`
+fallback. This was activated as part of fixing a real production bug: the
+default path used to pick purely from the legacy 1-11 registry regardless
+of the manifest, so a fresh install could land on an old legacy template
+(e.g. Convertit) instead of the manifest catalog's actual entry
+(space-frontier) even when the manifest was perfectly reachable.
 
-**Схема при активации:** манифест настроен и доступен и содержит хотя бы
-один включённый шаблон → случайный id из него; иначе → легаси 1-11
-(сегодняшнее поведение без изменений). Функция только **возвращает** id —
-установка (и вся защита: валидация манифеста, path traversal,
-соответствие версии) остаётся на `download_selected_template`/
-`tpl_download`, которые уже отказывают при любой проблеме.
+The interactive `r)` case in `template_command` deliberately still uses
+ONLY `$((RANDOM % 11 + 1))` — see the comment right on that case. That is
+intentionally unrelated to this activation, not an oversight.
 
-**Чек-лист активации** (прежде чем `r)`/дефолт реально начнут звать эту
-функцию):
-1. реальный репозиторий шаблонов подключён и стабильно отработал через
-   явный `--template <id>` без инцидентов;
-2. вызывающий код оборачивает `pick_random_template` в retry (при
-   неудачном `tpl_download` для случайно выбранного id — выбрать другой,
-   не падать) с ограничением числа попыток;
-3. осознанное решение владельца репозитория: "случайный" выбор может
-   показать посетителю decoy-шаблон из каталога, который он не
-   полностью модерирует сам (актуально, если каталог открыт для чужих PR).
+**Схема (как работает):** манифест настроен и доступен и содержит хотя бы
+один включённый шаблон → случайный id из него; иначе → легаси 1-11,
+**с явным предупреждением** (не тихой деградацией) когда причина —
+отсутствие/недоступность подсистемы манифеста (`TEMPLATE_LOADER_AVAILABLE
+!= true`; `fetch_templates_manifest` само логирует причину для
+"настроен, но недоступен"). Функция только **возвращает** id — установка
+(и вся защита: валидация манифеста, path traversal, соответствие версии)
+остаётся на `download_selected_template`/`tpl_download`, которые уже
+отказывают при любой проблеме.
+
+**Активационный чек-лист (как было написано изначально) — статус:**
+1. ✅ реальный репозиторий шаблонов подключён и стабильно отработал через
+   явный `--template <id>` без инцидентов (подтверждено при публикации
+   `enj0y227/selfsteal`);
+2. ❌ **намеренно НЕ реализовано** — явная инструкция для этой задачи была
+   противоположной: при неудачном `tpl_download` для выбранного id не
+   повторять попытку с другим id и не маскировать ошибку (в т.ч. фоллбэк-
+   страницей) — показать понятную причину и завершить установку шаблона
+   с ошибкой. См. `download_template()`'s комментарий в `selfsteal.sh` для
+   инцидента, который к этому привёл (стейл `cwd` в `download_via_git`
+   ломал все три легаси-метода подряд, а фоллбэк-страница маскировала
+   это как успех);
+3. ✅ снято — каталог манифеста сейчас содержит только собственный шаблон
+   (`space-frontier`), не открыт для чужих PR.
+
+**Known gap, discovered while fixing the above (not addressed by this
+change — flagged for a separate decision):** the legacy
+`download_via_git`/`download_via_api`/`download_via_curl_fallback`
+functions were repointed, during the single-repo publish, to pull from
+`installer/templates/templates/<folder>` in `enj0y227/selfsteal` — but
+that path only ever hosts the ONE manifest-driven template
+(`space-frontier`), not the other legacy folders (`convertit`,
+`downloader`, etc.). An explicit `--template 2`..`11` (or the `r)` menu's
+random legacy pick) will therefore currently fail to download — clearly,
+per the fix above, not silently — until either those folders are restored
+in the repo or the legacy functions are pointed at wherever they're
+actually meant to be hosted.

@@ -20,6 +20,10 @@
 - Управление сервисом: `up` / `down` / `restart` / `status` / `logs` / `clean-logs`
 - Продление и принудительный перевыпуск SSL-сертификата (`renew-ssl`, `reissue-cert`)
 - Интерактивное меню (`menu`) и управление конфигурацией (`edit`)
+- Для Caddy: помимо главной страницы (SPACE FRONTIER), несколько
+  cover-маршрутов `/health` и `/api/*` с фиксированными JSON-ответами —
+  целиком средствами Caddy (`handle`/`respond`), без отдельного backend —
+  см. таблицу ниже
 
 ## Требования к системе
 
@@ -130,6 +134,31 @@ override (`--templates-git-url`, `--templates-raw-base-url` — для
 
 Полная инструкция с описанием всех полей манифеста — в
 `installer/templates/README.md`.
+
+## HTTP-маршруты (Caddy)
+
+Поверх главной страницы (SPACE FRONTIER — `/`) Caddy отдаёт несколько
+дополнительных "cover"-маршрутов — фиксированные, заранее заданные
+ответы, без отдельного backend, базы данных или сессий:
+
+| URL | Ответ | Content-Type | Кэш |
+|---|---|---|---|
+| `/` | SPACE FRONTIER (production-сборка) | `text/html` | `public, max-age=3600` |
+| `/health` | `ok`, HTTP 200 | `text/plain` | `no-store` |
+| `/api/status` | JSON со статусом сайта | `application/json` | `no-store` |
+| `/api/game/status` | JSON со статусом игрового мира | `application/json` | `no-store` |
+| `/api/news` | JSON с новостями игры | `application/json` | `no-store` |
+| `/api/leaderboard` | JSON с демонстрационным рейтингом | `application/json` | `no-store` |
+| `/api/servers` | JSON с описанием симулируемых серверов | `application/json` | `no-store` |
+| `/api/heartbeat` | JSON heartbeat-ответ | `application/json` | `no-store` |
+| любой другой `/api/*` | `{"error":"not_found"}`, HTTP 404 | `application/json` | `no-store` |
+
+Все статические и API-ответы несут общие security-заголовки (HSTS,
+`X-Content-Type-Options`, `X-Frame-Options`, `X-XSS-Protection`) и
+уникальный `X-Request-Id` на каждый запрос. Реализовано целиком через
+`handle`/`respond` в `installer/lib/caddy_generator.sh` — изменений в
+сетевой схеме (PROXY protocol, `default_bind`, `https_port`,
+`network_mode: host`, совместимость с Xray) не потребовалось.
 
 ## Структура проекта
 

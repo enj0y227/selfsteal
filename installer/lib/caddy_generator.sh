@@ -61,7 +61,7 @@ fi
 #   - admin off, the dummy `:{$SELF_STEAL_PORT}` and `:80` responders, and
 #     the file logging with rotation are all preserved verbatim.
 #
-# What is NEW (per the current task):
+# What is NEW (per the task that added TLS floor / HSTS):
 #   - `tls { protocols tls1.2 tls1.3 }` (auto-SSL) / the matching sub-block
 #     on the explicit `tls <cert> <key> { ... }` line (manual-SSL).
 #   - `Strict-Transport-Security "max-age=31536000; includeSubDomains"` in
@@ -75,6 +75,36 @@ fi
 #     real content (`respond 204`) and is never the host a browser
 #     actually navigates to, so an HSTS header on it would be meaningless
 #     and is omitted rather than added "for completeness".
+#
+# What is NEW (per the "minimal web-site extension" task — myfakesite-style
+# cover routes alongside SPACE FRONTIER):
+#   - The real HTTPS site block now routes a handful of fixed, hand-written
+#     JSON/plaintext responses off `/health` and `/api/*`, entirely via
+#     Caddy's own `handle`/`respond` directives — no backend process, no
+#     Node.js, no PHP, nothing that can crash or needs its own container.
+#     Every `/api/*` id not in that fixed list falls through to a catch-all
+#     `handle /api/* { respond ... 404 }`. SPACE FRONTIER itself (the
+#     `root`/`try_files`/`file_server` trio) is now the bare, no-matcher
+#     `handle { }` catch-all AFTER those — still the actual home page for
+#     every other path, byte-for-byte the same static-file serving as
+#     before, just wrapped in `handle {}` so it is mutually exclusive with
+#     the new routes instead of always running unconditionally.
+#   - `{http.request.uuid}` (a real per-request UUID Caddy generates on
+#     demand, no extra directive needed — confirmed against the actual
+#     pinned caddy:2.11.4 binary with `caddy run` + curl, not assumed: a
+#     wrong placeholder name here would silently send back the literal
+#     unresolved `{...}` text as the header value instead of failing loud,
+#     so this was worth checking for real) is sent back as `X-Request-Id`
+#     on every response from this site, API and static alike, via the
+#     shared header{} block.
+#   - API/health responses get `Cache-Control: no-store` (never cached);
+#     the static-file catch-all gets `Cache-Control: public, max-age=3600`
+#     (short, revalidate-friendly — this is cover-traffic HTML/JS/CSS, not
+#     anything versioned/fingerprinted that would benefit from a long TTL).
+#   - Every JSON body here is a fixed, hand-written literal — no database,
+#     no session store, no counting of real visitors. "players_online" /
+#     the leaderboard etc. are cosmetic constants, the same for everyone,
+#     exactly like the rest of this file's decoy content.
 # ============================================================================
 caddy_render_caddyfile() {
     local use_manual_ssl="${1:-false}"
@@ -148,11 +178,75 @@ https://{\$SELF_STEAL_DOMAIN} {
 		# installer never touches — see docs/AUDIT.md §3 before enabling this on
 		# a domain whose other subdomains might still need plain HTTP.
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# Per-request UUID Caddy generates itself on demand, no extra
+		# option needed — on every response, API and static alike, so a
+		# visitor's own browser devtools / support request can be
+		# correlated back to one line in access.log below.
+		X-Request-Id {http.request.uuid}
 	}
 $tls_line
-	root * /var/www/html
-	try_files {path} /index.html
-	file_server
+
+	# --- Minimal demo JSON API, SPACE FRONTIER "cover" routes ---------
+	# Fixed, hand-written responses only — no backend process, no
+	# database, no session/user tracking. Caddy's own handle/respond
+	# directives are enough for this; nothing here needed Node.js or a
+	# separate process. handle{} blocks are mutually exclusive and
+	# Caddy sorts them by path specificity, so the exact source order
+	# below doesn't matter, but specific-to-general reads clearer.
+	handle /health {
+		header Content-Type "text/plain; charset=utf-8"
+		header Cache-Control "no-store"
+		respond "ok" 200
+	}
+	handle /api/status {
+		header Content-Type "application/json; charset=utf-8"
+		header Cache-Control "no-store"
+		respond \`{"status":"online","service":"space-frontier"}\` 200
+	}
+	handle /api/game/status {
+		header Content-Type "application/json; charset=utf-8"
+		header Cache-Control "no-store"
+		respond \`{"world":"online","maintenance":false,"servers_online":3,"players_online":0}\` 200
+	}
+	handle /api/news {
+		header Content-Type "application/json; charset=utf-8"
+		header Cache-Control "no-store"
+		respond \`{"news":[{"id":1,"title":"Season 1 has launched"},{"id":2,"title":"New sector discovered: Lumen Harbor"},{"id":3,"title":"Scheduled maintenance this weekend"}]}\` 200
+	}
+	handle /api/leaderboard {
+		header Content-Type "application/json; charset=utf-8"
+		header Cache-Control "no-store"
+		respond \`{"leaderboard":[{"rank":1,"name":"Nova","score":98210},{"rank":2,"name":"Orion","score":87012},{"rank":3,"name":"Vega","score":75590}]}\` 200
+	}
+	handle /api/servers {
+		header Content-Type "application/json; charset=utf-8"
+		header Cache-Control "no-store"
+		respond \`{"servers":[{"id":"eu-1","region":"EU","status":"online"},{"id":"us-1","region":"US","status":"online"},{"id":"asia-1","region":"ASIA","status":"online"}]}\` 200
+	}
+	handle /api/heartbeat {
+		header Content-Type "application/json; charset=utf-8"
+		header Cache-Control "no-store"
+		respond \`{"ok":true}\` 200
+	}
+	# Catch-all: any other /api/* id is a clean, explicit 404 — never
+	# silently falls through to the SPA/static handler below.
+	handle /api/* {
+		header Content-Type "application/json; charset=utf-8"
+		header Cache-Control "no-store"
+		respond \`{"error":"not_found"}\` 404
+	}
+
+	# SPACE FRONTIER itself — the actual home page for every path not
+	# claimed above. Byte-for-byte the same root/try_files/file_server
+	# this block always had; just wrapped in a bare handle{} so it's
+	# mutually exclusive with the routes above instead of unconditional.
+	handle {
+		root * /var/www/html
+		try_files {path} /index.html
+		file_server
+		header Cache-Control "public, max-age=3600"
+	}
+
 	log {
 		output file /var/log/caddy/access.log {
 			roll_size 10MB

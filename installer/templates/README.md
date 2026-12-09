@@ -85,5 +85,13 @@ Vite + TypeScript) — браузерной мини-игры, разработ�
 Все 11 шаблонов исходного legacy-реестра (`10gag`, `convertit`,
 `converter`, `downloader`, `filecloud`, `games-site`, `modmanager`,
 `speedtest`, `YouTube`, `503-1`, `503-2`) в этот репозиторий **не**
-перенесены — `--template 1`..`11` продолжают работать через старый
-легаси-путь (`download_template`/`TEMPLATE_FOLDERS`), не через манифест.
+перенесены — `--template 1`..`11` маршрутизируются через старый
+легаси-путь (`download_template`/`TEMPLATE_FOLDERS`), не через манифест,
+**но их фактическая загрузка сейчас не работает**: легаси-функции
+(`download_via_git`/`_api`/`_curl_fallback`) были перенаправлены на
+`installer/templates/templates/<folder>` в этом же репозитории, а там
+размещён только `space-frontier` — для остальных 10 folder-ов файлов по
+этому пути нет. Запрос такого id сейчас честно завершается ошибкой (см.
+`download_template()`'s комментарий в `selfsteal.sh`), а не тихим
+фоллбэком — это известный, пока не устранённый разрыв, см.
+`installer/docs/COMPATIBILITY.md` §"Случайный выбор шаблонов".

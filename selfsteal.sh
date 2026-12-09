@@ -3517,6 +3517,67 @@ EOF
     fi
 }
 
+# _SELFSTEAL_FETCHED_INSTALLER_STAGING — set by _ensure_installer_libs_available
+# when it fetches+verifies installer/ for THIS run; install_management_script
+# reuses it below so a fresh single-file install doesn't download installer/
+# twice.
+_SELFSTEAL_FETCHED_INSTALLER_STAGING=""
+
+# _ensure_installer_libs_available — if the manifest-driven template
+# subsystem and/or Caddy generator library were not found next to this
+# invocation (TEMPLATE_LOADER_LIB/CADDY_GENERATOR_LIB, resolved from
+# BASH_SOURCE once at the top of this file), fetch installer/ from the
+# same source $UPDATE_URL points at, verify it (reusing
+# _update_fetch_installer/_update_verify_installer_dir, defined below
+# alongside update_script()), and source it into THIS process too.
+#
+# Without this, a bare single-file `curl|bash` / `bash selfsteal.sh`
+# install could never see the manifest catalog (space-frontier) during
+# its OWN install_command() run, even after install_management_script
+# has synced installer/ for future runs — the top-level sourcing block
+# at the top of this file already ran once, before command dispatch,
+# against whatever directory the script happened to be invoked from
+# (which has no installer/ next to it in that scenario).
+#
+# No-op (returns immediately) if both are already available.
+_ensure_installer_libs_available() {
+    if [ "$TEMPLATE_LOADER_AVAILABLE" = true ] && [ "$CADDY_GENERATOR_AVAILABLE" = true ]; then
+        return 0
+    fi
+
+    local update_base_url="${UPDATE_URL%/*}"
+    local staging
+    staging="$(mktemp -d /tmp/selfsteal-installer-bootstrap-XXXXXX)" || return 1
+
+    if ! _update_fetch_installer "$update_base_url" "$staging"; then
+        rm -rf "$staging"
+        return 1
+    fi
+    if ! _update_verify_installer_dir "$staging"; then
+        rm -rf "$staging"
+        return 1
+    fi
+
+    if [ "$TEMPLATE_LOADER_AVAILABLE" != true ] && [ -f "$staging/lib/template_loader.sh" ]; then
+        # shellcheck disable=SC1091
+        source "$staging/lib/template_loader.sh"
+        [ "${TEMPLATE_LOADER_API_VERSION:-0}" = "$SELFSTEAL_REQUIRES_TEMPLATE_LOADER_API" ] && TEMPLATE_LOADER_AVAILABLE=true
+    fi
+    if [ "$CADDY_GENERATOR_AVAILABLE" != true ] && [ -f "$staging/lib/caddy_generator.sh" ]; then
+        # shellcheck disable=SC1091
+        source "$staging/lib/caddy_generator.sh"
+        [ "${CADDY_GENERATOR_API_VERSION:-0}" = "$SELFSTEAL_REQUIRES_CADDY_GENERATOR_API" ] && CADDY_GENERATOR_AVAILABLE=true
+    fi
+
+    _SELFSTEAL_FETCHED_INSTALLER_STAGING="$staging"
+
+    if [ "$TEMPLATE_LOADER_AVAILABLE" = true ] || [ "$CADDY_GENERATOR_AVAILABLE" = true ]; then
+        log_success "Fetched installer/ for this run from $update_base_url (manifest-driven templates now available)"
+        return 0
+    fi
+    return 1
+}
+
 # Install function
 install_command() {
     check_running_as_root
@@ -3898,11 +3959,22 @@ install_command() {
     echo
     echo -e "${WHITE}🎨 Installing Template${NC}"
     echo -e "${GRAY}$(printf '─%.0s' $(seq 1 35))${NC}"
-    
+
+    # A bare single-file `curl|bash`/`bash selfsteal.sh` run has no local
+    # installer/ next to it yet, so the top-level sourcing block at the
+    # top of this file could not find the manifest subsystem — fetch it
+    # for THIS run now, before picking a template, so a fresh install can
+    # actually reach the manifest catalog (e.g. space-frontier) instead
+    # of only ever seeing it on the SECOND run (after a management-script
+    # install/update has synced installer/ for next time).
+    if [ "$TEMPLATE_LOADER_AVAILABLE" != true ] || [ "$CADDY_GENERATOR_AVAILABLE" != true ]; then
+        _ensure_installer_libs_available || true
+    fi
+
     # List of available templates
     local templates=("1" "2" "3" "4" "5" "6" "7" "8" "9" "10" "11")
     local template_names=("10gag" "Converter" "Convertit" "Downloader" "FileCloud" "Games-site" "ModManager" "SpeedTest" "YouTube" "503 Error v1" "503 Error v2")
-    
+
     local selected_template=""
     local selected_name=""
     local installed_template=""
@@ -3922,31 +3994,37 @@ install_command() {
             selected_name="$(tpl_meta "$TEMPLATES_MANIFEST_FILE" "$FORCE_TEMPLATE" name)"
             log_info "Using specified manifest template: $selected_name"
         else
-            log_warning "Invalid or unresolvable template ('$FORCE_TEMPLATE'), using random built-in template"
-            local random_index=$((RANDOM % ${#templates[@]}))
-            selected_template=${templates[$random_index]}
-            selected_name=${template_names[$random_index]}
+            log_warning "Invalid or unresolvable template ('$FORCE_TEMPLATE'), picking a random template instead"
+            resolve_random_template_choice
         fi
     else
-        # Select random template
-        local random_index=$((RANDOM % ${#templates[@]}))
-        selected_template=${templates[$random_index]}
-        selected_name=${template_names[$random_index]}
+        # Select random template — manifest-first, legacy fallback (see
+        # resolve_random_template_choice above).
+        resolve_random_template_choice
         echo -e "${CYAN}🎲 Selected template: ${selected_name}${NC}"
     fi
     echo
 
+    local template_download_ok=true
     if download_selected_template "$selected_template"; then
         log_success "Template installed successfully"
         installed_template="$selected_name template"
     else
-        log_warning "Failed to download template, creating fallback"
-        create_default_html
-        installed_template="Default template (fallback)"
+        # Do NOT mask this with create_default_html — a generic
+        # placeholder page that silently replaces the requested decoy
+        # template hides the real failure (see download_template()'s
+        # own comment for the incident this came from). The specific
+        # reason was already logged by download_selected_template/
+        # download_template/tpl_download above; just make sure the
+        # overall install report reflects this step as failed, clearly.
+        log_error "Template step failed: '$selected_name' ('$selected_template') was not installed — see the error(s) above for the reason."
+        installed_template="NONE — template download failed, see errors above"
+        template_download_ok=false
     fi
 
     # Install management script
-    install_management_script
+    local mgmt_install_ok=true
+    install_management_script || mgmt_install_ok=false
 
     # Start services
     echo
@@ -4036,15 +4114,28 @@ install_command() {
         configure_remnanode_socket
     fi
 
-    # Installation complete
+    # Installation complete — but don't CLAIM an unqualified success if
+    # the template download and/or the installer/ library sync (checked
+    # above) actually failed. The webserver itself is genuinely up at
+    # this point either way, so this still reports that truthfully; it
+    # just stops short of the unconditional "🎉 ... Successfully!" banner
+    # when something downstream of it didn't go as planned.
+    local install_fully_ok=true
+    [ "$template_download_ok" = true ] || install_fully_ok=false
+    [ "$mgmt_install_ok" = true ] || install_fully_ok=false
+
     echo
     echo -e "${GRAY}$(printf '─%.0s' $(seq 1 50))${NC}"
-    echo -e "${WHITE}🎉 Installation Completed Successfully!${NC}"
+    if [ "$install_fully_ok" = true ]; then
+        echo -e "${WHITE}🎉 Installation Completed Successfully!${NC}"
+    else
+        echo -e "${YELLOW}⚠️  Installation finished WITH ERRORS — see below${NC}"
+    fi
     echo -e "${GRAY}$(printf '─%.0s' $(seq 1 50))${NC}"
     echo
     printf "   ${WHITE}%-20s${NC} ${GRAY}%s${NC}\n" "Web Server:" "$server_display_name"
     printf "   ${WHITE}%-20s${NC} ${GRAY}%s${NC}\n" "Domain:" "$domain"
-    
+
     # Show connection mode info for Nginx
     if [ "$WEB_SERVER" = "nginx" ]; then
         if [ "$USE_SOCKET" = true ]; then
@@ -4057,12 +4148,20 @@ install_command() {
     else
         printf "   ${WHITE}%-20s${NC} ${GRAY}%s${NC}\n" "HTTPS Port:" "$port"
     fi
-    
+
     printf "   ${WHITE}%-20s${NC} ${GRAY}%s${NC}\n" "Installation Path:" "$APP_DIR"
     printf "   ${WHITE}%-20s${NC} ${GRAY}%s${NC}\n" "HTML Content:" "$HTML_DIR"
     printf "   ${WHITE}%-20s${NC} ${GRAY}%s${NC}\n" "Installed Template:" "$installed_template"
     printf "   ${WHITE}%-20s${NC} ${GRAY}%s${NC}\n" "Management Command:" "$APP_NAME"
+    printf "   ${WHITE}%-20s${NC} ${GRAY}%s${NC}\n" "Template Libraries:" "$([ "$mgmt_install_ok" = true ] && echo "installed at /usr/local/bin/installer/" || echo "NOT installed — see error above")"
     echo
+
+    if [ "$install_fully_ok" != true ]; then
+        echo -e "${RED}⚠️  One or more steps above FAILED — this install is NOT fully complete:${NC}"
+        [ "$template_download_ok" = true ] || echo -e "${YELLOW}   • Template download failed — $HTML_DIR may be empty or stale. Run '$APP_NAME template' to pick one manually.${NC}"
+        [ "$mgmt_install_ok" = true ] || echo -e "${YELLOW}   • installer/ libraries were not installed — manifest-driven templates and the Caddy generator library are unavailable for future '$APP_NAME' runs until '$APP_NAME update' succeeds.${NC}"
+        echo
+    fi
     echo -e "${WHITE}📋 Next Steps:${NC}"
     echo -e "${GRAY}   • Configure your Xray Reality with:${NC}"
     echo -e "${GRAY}     - serverNames: [\"$domain\"]${NC}"
@@ -4356,9 +4455,17 @@ download_template() {
         return 0
     fi
     
-    log_error "Failed to download any files"
-    log_warning "Creating fallback template..."
-    create_fallback_html "$template_name"
+    # Do NOT mask this with a fallback/placeholder page — a decoy site
+    # that silently replaced the requested template would hide the real
+    # problem (this exact failure mode shipped once already: a stale cwd
+    # bug in download_via_git made every attempt below it fail too, and
+    # the fallback page it produced looked like a success). Report the
+    # concrete reason and let the caller decide/report; it is the
+    # caller's job to fail the template step clearly, not paper over it.
+    log_error "Failed to download template '$template_name' (id: $template_type, folder: $template_folder)"
+    log_error "  Tried: git clone (git), GitHub Trees API (wget), direct curl fallback — none found files"
+    log_error "  at installer/templates/templates/$template_folder in github.com/enj0y227/selfsteal."
+    log_error "  This legacy template id is most likely not (yet) hosted in that path of the repository."
     return 1
 }
 
@@ -4379,9 +4486,16 @@ download_via_git() {
         rm -rf "$temp_dir"
         return 1
     fi
-    
-    cd "$temp_dir" || { rm -rf "$temp_dir"; return 1; }
-    git sparse-checkout set "installer/templates/templates/$template_folder" 2>/dev/null
+
+    # Run sparse-checkout in a SUBSHELL so this function's `cd` never
+    # escapes into the caller's shell. The caller (download_template)
+    # relies on $HTML_DIR staying the current directory across git/API/
+    # curl fallback attempts — a bare `cd "$temp_dir"` here used to leave
+    # the shell sitting inside a directory this function then `rm -rf`s
+    # on every exit path (success included), so every later relative
+    # path (e.g. download_via_curl_fallback's `mkdir assets`) failed with
+    # "No such file or directory" because cwd pointed at a deleted inode.
+    ( cd "$temp_dir" && git sparse-checkout set "installer/templates/templates/$template_folder" ) 2>/dev/null
 
     local source_path="$temp_dir/installer/templates/templates/$template_folder"
     if [ -d "$source_path" ] && cp -r "$source_path"/* "$HTML_DIR/" 2>/dev/null; then
@@ -4903,25 +5017,26 @@ template_display_name() {
 }
 
 # ============================================================
-# pick_random_template — SAFE SCHEME, IMPLEMENTED + TESTED, NOT YET WIRED
-# IN. See installer/docs/COMPATIBILITY.md §"Random template selection" for
-# the full design rationale and the activation checklist. Per the explicit
-# instruction for this stage ("пока не меняй поведение случайного выбора
-# автоматически"), the existing `r)` menu case in template_command and the
-# no-`--template` default in install_command still use ONLY the legacy
-# $((RANDOM % 11 + 1)) registry pick — this function is not called from
-# either yet.
+# pick_random_template — ACTIVATED for install_command's default
+# (no-`--template`) path and its invalid/unresolvable-`--template`
+# fallback — see resolve_random_template_choice() below and
+# installer/docs/COMPATIBILITY.md §"Random template selection" for the
+# full design rationale and activation history. The interactive `r)` menu
+# case in template_command deliberately still uses ONLY the legacy
+# $((RANDOM % 11 + 1)) registry pick — see the comment on that case for
+# why (unrelated to this function's activation).
 #
-# What it does when activated: prefers a random ENABLED id from the
-# configured manifest if (and only if) the manifest is configured,
-# reachable, and has at least one enabled entry; falls back to the legacy
-# registry otherwise — so an unreachable/misconfigured repo degrades to
-# exactly today's behaviour rather than failing. It deliberately does NOT
+# What it does: prefers a random ENABLED id from the configured manifest
+# if (and only if) the manifest is configured, reachable, and has at
+# least one enabled entry; falls back to the legacy registry otherwise —
+# so an unreachable/misconfigured repo degrades to exactly the pre-
+# manifest behaviour rather than failing. It deliberately does NOT
 # download/verify the pick itself — that stays the caller's job via
 # download_selected_template(), which already refuses to install anything
-# that doesn't pass tpl_download's validation. A future wiring MUST retry
-# with a different pick (manifest or legacy) on a download failure rather
-# than giving up — see the checklist in COMPATIBILITY.md.
+# that doesn't pass tpl_download's validation, and (per explicit
+# instruction) now fails the template step clearly on a bad download
+# instead of retrying with a different pick or masking it with a
+# fallback page — see download_template()'s own comment on that.
 # ============================================================
 pick_random_template() {
     local -a legacy_ids=(1 2 3 4 5 6 7 8 9 10 11)
@@ -4940,6 +5055,37 @@ pick_random_template() {
     fi
 
     printf '%s\n' "${legacy_ids[$((RANDOM % ${#legacy_ids[@]}))]}"
+}
+
+# resolve_random_template_choice — install_command() helper: calls
+# pick_random_template() and fills the CALLER's $selected_template /
+# $selected_name (declared `local` in install_command; visible here via
+# bash's normal dynamic scoping since this is only ever called from
+# there). Separated out from install_command just so the two call sites
+# (no `--template`, and an invalid/unresolvable `--template`) share one
+# implementation instead of duplicating the id-shape check.
+resolve_random_template_choice() {
+    local picked
+    picked="$(pick_random_template)"
+    if [[ "$picked" =~ ^[1-9]$|^1[01]$ ]]; then
+        if [ "$TEMPLATE_LOADER_AVAILABLE" != true ]; then
+            log_warning "Template catalog (manifest) is unavailable for this run — using the built-in 1-11 template registry instead."
+        fi
+        selected_template="$picked"
+        selected_name="${template_names[$((picked - 1))]}"
+    else
+        selected_template="$picked"
+        # pick_random_template() ran fetch_templates_manifest inside the
+        # command-substitution subshell above ("$(pick_random_template)"),
+        # so the TEMPLATES_MANIFEST_FILE it set there never reached THIS
+        # shell. Fetch (cheap no-op once already cached by that subshell's
+        # run — same process-wide cache dir) directly, with no subshell,
+        # so TEMPLATES_MANIFEST_FILE is actually set here before tpl_meta/
+        # download_selected_template need it.
+        fetch_templates_manifest >/dev/null 2>&1
+        selected_name="$(tpl_meta "$TEMPLATES_MANIFEST_FILE" "$picked" name 2>/dev/null)"
+        [ -z "$selected_name" ] && selected_name="$picked"
+    fi
 }
 
 # Apply template with optional restart
@@ -5073,23 +5219,31 @@ template_command() {
 
 install_management_script() {
     log_info "Installing Management Script"
-    
+
     local script_path=""
-    local target_path="/usr/local/bin/$APP_NAME"
-    
+    # SELFSTEAL_INSTALL_TARGET override exists so tests can exercise this
+    # function's real install -> verify -> backup -> atomic-replace ->
+    # rollback pipeline against a throwaway directory instead of the
+    # real /usr/local/bin (no root needed, nothing on the test host
+    # touched) — same dependency-injection-via-env-var pattern already
+    # used for UPDATE_URL/TEMPLATES_GIT_URL etc. Unset in production, so
+    # the default is unchanged.
+    local target_path="${SELFSTEAL_INSTALL_TARGET:-/usr/local/bin/$APP_NAME}"
+    local script_already_in_place=false
+
     # Проверим, не является ли источник тем же файлом, что и целевой
     if [ -f "$0" ] && [ "$0" != "bash" ] && [ "$0" != "@" ]; then
         local source_real_path
         local target_real_path
         source_real_path=$(realpath "$0" 2>/dev/null || readlink -f "$0" 2>/dev/null || echo "$0")
         target_real_path=$(realpath "$target_path" 2>/dev/null || readlink -f "$target_path" 2>/dev/null || echo "$target_path")
-        
+
         if [ "$source_real_path" = "$target_real_path" ]; then
             log_success "Management script already installed: $target_path"
-            return 0
+            script_already_in_place=true
+        else
+            script_path="$0"
         fi
-        
-        script_path="$0"
     else
         local temp_script="/tmp/selfsteal-install.sh"
         if curl -fsSL "$UPDATE_URL" -o "$temp_script" 2>/dev/null; then
@@ -5101,43 +5255,80 @@ install_management_script() {
             return 1
         fi
     fi
-    
-    if [ -f "$script_path" ]; then
-        if cp "$script_path" "$target_path" 2>/dev/null; then
-            chmod +x "$target_path"
-            log_success "Management script installed: $target_path"
-        else
-            log_warning "Management script installation skipped (already exists)"
-        fi
 
-        if [ "$script_path" = "/tmp/selfsteal-install.sh" ]; then
-            rm -f "$script_path"
+    if [ "$script_already_in_place" != true ]; then
+        if [ -f "$script_path" ]; then
+            if cp "$script_path" "$target_path" 2>/dev/null; then
+                chmod +x "$target_path"
+                log_success "Management script installed: $target_path"
+            else
+                log_warning "Management script installation skipped (already exists)"
+            fi
+
+            if [ "$script_path" = "/tmp/selfsteal-install.sh" ]; then
+                rm -f "$script_path"
+            fi
+        else
+            log_error "Failed to install management script"
+            return 1
         fi
-    else
-        log_error "Failed to install management script"
-        return 1
     fi
 
-    # Keep the manifest-driven template subsystem / Caddy generator working
-    # after this copy: both are resolved relative to the script's own
-    # location (see SELFSTEAL_SCRIPT_DIR at the top of this file), so
-    # installer/lib/ needs to exist next to $target_path too, not just next
-    # to the checkout this install ran from. A fresh single-file curl|bash
-    # run (no installer/ directory at all) simply has nothing to copy here —
-    # that's fine, the subsystem already degrades to the legacy registry.
+    # --- Keep the manifest-driven template subsystem / Caddy generator
+    #     working after this copy: both are resolved relative to the
+    #     script's own location (SELFSTEAL_SCRIPT_DIR at the top of this
+    #     file), so installer/lib/ must exist next to $target_path too —
+    #     not just next to whatever checkout this install happened to run
+    #     from (or, for a bare single-file install, not run from at all).
+    #
+    #     This block always runs, even when the script copy above was a
+    #     no-op (script_already_in_place=true) — a script already
+    #     sitting at $target_path with no installer/ next to it is
+    #     EXACTLY the reported bug (running `selfsteal install` again
+    #     from that already-installed copy used to `return 0` above
+    #     before ever reaching this far, so a missing installer/ could
+    #     never get fixed by re-running install).
+    #
+    #     Safe-install pipeline (download -> verify -> backup -> atomic
+    #     replace -> rollback) lives in _install_fetch_and_verify_installer
+    #     / _install_installer_dir_safely, shared with update_script()'s
+    #     own installer/ resync so both paths get identical guarantees. ---
+    local target_installer_dir="$(dirname "$target_path")/installer"
+    local libs_installed=false
+
     if [ -d "$SELFSTEAL_SCRIPT_DIR/installer" ]; then
-        local target_installer_dir="$(dirname "$target_path")/installer"
         local source_installer_real target_installer_real
         source_installer_real=$(realpath "$SELFSTEAL_SCRIPT_DIR/installer" 2>/dev/null || echo "$SELFSTEAL_SCRIPT_DIR/installer")
         target_installer_real=$(realpath "$target_installer_dir" 2>/dev/null || echo "$target_installer_dir")
-        if [ "$source_installer_real" != "$target_installer_real" ]; then
-            if cp -a "$SELFSTEAL_SCRIPT_DIR/installer" "$target_installer_dir" 2>/dev/null; then
-                log_success "Template/Caddy library files installed: $target_installer_dir"
-            else
-                log_warning "Could not copy installer/ to $target_installer_dir — manifest-driven templates will be unavailable via the installed '$APP_NAME' command (legacy 1-11 registry still works)"
-            fi
+        if [ "$source_installer_real" = "$target_installer_real" ]; then
+            libs_installed=true
+        elif _update_verify_installer_dir "$SELFSTEAL_SCRIPT_DIR/installer" \
+            && _install_installer_dir_safely "$SELFSTEAL_SCRIPT_DIR/installer" "$target_installer_dir"; then
+            log_success "Template/Caddy library files installed: $target_installer_dir"
+            libs_installed=true
+        else
+            log_error "Could not install a verified installer/ to $target_installer_dir from $SELFSTEAL_SCRIPT_DIR/installer"
         fi
+    elif [ -n "$_SELFSTEAL_FETCHED_INSTALLER_STAGING" ] && [ -d "$_SELFSTEAL_FETCHED_INSTALLER_STAGING" ]; then
+        # Already fetched + verified for this run by
+        # _ensure_installer_libs_available (called earlier in
+        # install_command, before template selection) — reuse it instead
+        # of downloading installer/ a second time.
+        if _install_installer_dir_safely "$_SELFSTEAL_FETCHED_INSTALLER_STAGING" "$target_installer_dir"; then
+            log_success "Template/Caddy library files installed: $target_installer_dir"
+            libs_installed=true
+        fi
+    else
+        _install_fetch_and_verify_installer "$target_installer_dir" && libs_installed=true
+        [ "$libs_installed" = true ] && log_success "Template/Caddy library files installed: $target_installer_dir"
     fi
+
+    if [ "$libs_installed" != true ]; then
+        log_error "installer/ libraries were NOT installed at $target_installer_dir"
+        log_error "Manifest-driven templates (e.g. space-frontier) and the Caddy generator library will be UNAVAILABLE for future '$APP_NAME' runs — only the legacy 1-11 registry / inline Caddy generation will work until this is fixed (run '$APP_NAME update' once network/repo access is restored)."
+        return 1
+    fi
+    return 0
 }
 # Service management functions
 up_command() {
@@ -6154,6 +6345,85 @@ _update_fetch_installer() {
         fi
     done
     return 0
+}
+
+# _install_installer_dir_safely <verified_source_dir> <target_installer_dir>
+# — installs an ALREADY-fetched-and-verified installer/ directory into
+# place with a full backup -> atomic replace -> rollback cycle. Used by
+# install_management_script for BOTH the local-checkout copy and the
+# fetched-from-network copy, so a fresh install gets the same safety
+# guarantees update_script() already has for re-syncing installer/ later.
+# Never fetches or verifies anything itself — that is
+# _update_fetch_installer/_update_verify_installer_dir's job (the caller
+# must have already run the one that applies).
+_install_installer_dir_safely() {
+    local source_dir="$1"
+    local target_dir="$2"
+    local timestamp
+    timestamp="$(date +%Y%m%d_%H%M%S)"
+
+    local backup_dir=""
+    if [ -d "$target_dir" ]; then
+        backup_dir="${target_dir}.backup-${timestamp}"
+        if ! cp -a "$target_dir" "$backup_dir" 2>/dev/null; then
+            log_error "Could not back up existing $target_dir — aborting installer/ sync (nothing changed)"
+            return 1
+        fi
+    fi
+
+    local staging_target="${target_dir}.new-${timestamp}"
+    rm -rf "$staging_target"
+    if ! cp -a "$source_dir" "$staging_target" 2>/dev/null; then
+        log_error "Could not stage new installer/ at $staging_target"
+        rm -rf "$staging_target"
+        return 1
+    fi
+
+    if ! rm -rf "$target_dir" || ! mv "$staging_target" "$target_dir"; then
+        log_error "Could not atomically replace $target_dir — rolling back"
+        rm -rf "$target_dir" "$staging_target"
+        if [ -n "$backup_dir" ]; then
+            cp -a "$backup_dir" "$target_dir" 2>/dev/null
+        fi
+        return 1
+    fi
+
+    return 0
+}
+
+# _install_fetch_and_verify_installer <target_installer_dir> — full safe
+# pipeline for getting installer/ onto disk when there is no local
+# checkout to copy from (e.g. a bare single-file curl|bash install):
+# download to a TEMP directory, verify required files exist and are
+# syntactically valid bash with their expected entry point (bash -n
+# included — see _update_verify_installer_dir), then hand off to
+# _install_installer_dir_safely for the backup/atomic-replace/rollback.
+# Fetches from the SAME base URL as $UPDATE_URL, so the installed
+# installer/ always matches the installed script's own commit/branch.
+_install_fetch_and_verify_installer() {
+    local target_dir="$1"
+    local update_base_url="${UPDATE_URL%/*}"
+    local staging
+    staging="$(mktemp -d /tmp/selfsteal-installer-install-XXXXXX)" || { log_error "mktemp -d failed"; return 1; }
+
+    if ! _update_fetch_installer "$update_base_url" "$staging"; then
+        log_error "Could not download installer/ from $update_base_url"
+        rm -rf "$staging"
+        return 1
+    fi
+    if ! _update_verify_installer_dir "$staging"; then
+        log_error "Downloaded installer/ failed integrity checks (missing/empty file, syntax error, or missing expected function)"
+        rm -rf "$staging"
+        return 1
+    fi
+
+    if _install_installer_dir_safely "$staging" "$target_dir"; then
+        rm -rf "$staging"
+        return 0
+    fi
+
+    rm -rf "$staging"
+    return 1
 }
 
 update_script() {

@@ -55,6 +55,81 @@ assert_not_contains "$no_h3_cf" 'protocols h1 h2 h3' "enable_h3=false never adds
 suite "caddy_render_caddyfile — decoy stub port also TLS-hardened"
 assert_contains "$auto_cf" 'tls internal {' "decoy :{\$SELF_STEAL_PORT} stub still uses tls internal"
 
+suite "caddy_render_caddyfile — SPACE FRONTIER cover-route API (myfakesite-style extension)"
+# Every route from the task's table, with the right path, status, and a
+# recognisable fragment of its JSON/text body.
+assert_contains "$auto_cf" 'handle /health {' "/health route present"
+assert_contains "$auto_cf" 'respond "ok" 200' "/health responds 200 'ok'"
+assert_contains "$auto_cf" 'handle /api/status {' "/api/status route present"
+assert_contains "$auto_cf" '"status":"online","service":"space-frontier"' "/api/status body shape"
+assert_contains "$auto_cf" 'handle /api/game/status {' "/api/game/status route present"
+assert_contains "$auto_cf" '"world":"online"' "/api/game/status body shape"
+assert_contains "$auto_cf" 'handle /api/news {' "/api/news route present"
+assert_contains "$auto_cf" '"news":[' "/api/news body shape"
+assert_contains "$auto_cf" 'handle /api/leaderboard {' "/api/leaderboard route present"
+assert_contains "$auto_cf" '"leaderboard":[' "/api/leaderboard body shape"
+assert_contains "$auto_cf" 'handle /api/servers {' "/api/servers route present"
+assert_contains "$auto_cf" '"servers":[' "/api/servers body shape"
+assert_contains "$auto_cf" 'handle /api/heartbeat {' "/api/heartbeat route present"
+assert_contains "$auto_cf" '"ok":true' "/api/heartbeat body shape"
+assert_contains "$auto_cf" 'handle /api/* {' "catch-all /api/* route present for unknown API ids"
+assert_contains "$auto_cf" '"error":"not_found"' 'catch-all body shape'
+assert_contains "$auto_cf" 'respond `{"error":"not_found"}` 404' "unknown /api/* ids get a 404, not a 200"
+
+# Every API/health handle block sets its own Content-Type and disables
+# caching; the catch-all static handle instead allows short-TTL caching.
+api_section="$(printf '%s\n' "$auto_cf" | awk '/handle \/health \{/{flag=1} /^\thandle \{$/{flag=0} flag')"
+assert_not_contains "$api_section" 'public, max-age' \
+    "no API/health route sets a cacheable Cache-Control"
+static_section="$(printf '%s\n' "$auto_cf" | awk '/^\thandle \{$/{flag=1} flag')"
+assert_contains "$static_section" 'Cache-Control "public, max-age=3600"' \
+    "the static/SPA catch-all caches its response"
+assert_contains "$static_section" 'root * /var/www/html' \
+    "the static/SPA catch-all still serves SPACE FRONTIER from /var/www/html"
+assert_contains "$static_section" 'try_files {path} /index.html' \
+    "the static/SPA catch-all still has SPA fallback to index.html"
+
+# Request-id placeholder: {http.request.uuid} verified for real against
+# the pinned caddy:2.11.4 binary (caddy run + curl) — {http.request_id},
+# the first name tried, silently does NOT exist and is sent back as a
+# literal unresolved string, so this is pinned on purpose, not a typo.
+assert_contains "$auto_cf" 'X-Request-Id {http.request.uuid}' \
+    "X-Request-Id uses the confirmed-real {http.request.uuid} placeholder"
+assert_not_contains "$auto_cf" '{http.request_id}' \
+    "the confirmed-NOT-real {http.request_id} placeholder never reappears"
+
+# Security headers / HSTS (pre-existing) still apply to the WHOLE site,
+# API routes included — they live in the shared header{} block, not
+# inside any one handle{}.
+assert_contains "$auto_cf" 'X-Content-Type-Options "nosniff"' "security headers still present after adding the API routes"
+assert_contains "$auto_cf" 'Strict-Transport-Security "max-age=31536000; includeSubDomains"' "HSTS still present after adding the API routes"
+
+suite "caddy_render_caddyfile — rendered Caddyfile is REAL, valid Caddy syntax (optional, needs a caddy binary)"
+# CADDY_TEST_BIN lets a CI/dev environment point at a real caddy binary
+# without it needing to be on PATH or part of this repo; falls back to
+# PATH. This is the strongest check available short of actually running
+# the server (done manually once for this change — see the PR/commit
+# notes — not automated here to keep this suite fast/dependency-free by
+# default).
+caddy_bin="${CADDY_TEST_BIN:-$(command -v caddy 2>/dev/null || true)}"
+if [ -n "$caddy_bin" ] && [ -x "$caddy_bin" ]; then
+    for variant_name in auto manual h3; do
+        case "$variant_name" in
+            auto)   variant_cf="$auto_cf" ;;
+            manual) variant_cf="$(caddy_render_caddyfile true false)" ;;
+            h3)     variant_cf="$(caddy_render_caddyfile false true)" ;;
+        esac
+        tmp_cf="$(mktemp)"
+        printf '%s\n' "$variant_cf" > "$tmp_cf"
+        assert_success "caddy adapt accepts the rendered Caddyfile ($variant_name variant)" \
+            env SELF_STEAL_DOMAIN=example.test SELF_STEAL_PORT=9443 \
+            "$caddy_bin" adapt --config "$tmp_cf" --adapter caddyfile
+        rm -f "$tmp_cf"
+    done
+else
+    printf '  \033[1;33mSKIP\033[0m  no caddy binary found (set CADDY_TEST_BIN or put one on PATH to run this check)\n'
+fi
+
 suite "caddy_render_compose"
 compose_auto="$(caddy_render_compose false 2.11.4 selfsteal-caddy sc_caddy /opt/caddy/html)"
 assert_contains "$compose_auto" 'image: caddy:2.11.4' "image tag is rendered"

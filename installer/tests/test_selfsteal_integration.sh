@@ -335,11 +335,30 @@ ver_check="$(bash -c '
 assert_contains "$ver_check" "TEMPLATE_LOADER_AVAILABLE=false" \
     "the manifest subsystem is disabled (not run with a mismatched library) on version mismatch"
 
-suite "pick_random_template — implemented, tested, and confirmed NOT wired into any active path (requirement: stage 4 §6)"
+suite "pick_random_template — wired into install_command's default path, NOT into template_command's r)"
 assert_success "declare -F pick_random_template" declare -F pick_random_template
-not_called_anywhere="$(grep -c 'pick_random_template' "$ROOT_DIR/selfsteal.sh")"
-assert_eq "$not_called_anywhere" "2" \
-    "pick_random_template appears exactly twice in selfsteal.sh (its own comment header + its own definition) — never called from template_command's r) case or install_command's default path"
+assert_success "declare -F resolve_random_template_choice" declare -F resolve_random_template_choice
+# Counting every textual mention is too brittle (breaks on any new
+# comment, and comments here quote the exact call syntax as an example)
+# — instead extract resolve_random_template_choice's own body and
+# confirm the ACTUAL call lives there, plus confirm install_command
+# routes both its random-pick sites through that resolver rather than
+# calling pick_random_template directly or inlining its own RANDOM pick.
+resolver_body="$(awk '/^resolve_random_template_choice\(\) \{/{flag=1} flag{print} /^\}/{if(flag) exit}' "$ROOT_DIR/selfsteal.sh")"
+assert_contains "$resolver_body" 'pick_random_template)"' \
+    "resolve_random_template_choice actually calls pick_random_template"
+install_calls="$(grep -c 'resolve_random_template_choice$' "$ROOT_DIR/selfsteal.sh")"
+assert_eq "$install_calls" "2" \
+    "resolve_random_template_choice is called from exactly 2 sites in install_command (no --template, and invalid/unresolvable --template)"
+# The interactive r) menu case in template_command deliberately stays
+# legacy-only (see the comment right on that case) — extract just that
+# case block (r|R) up to its own `;;`) and confirm it still uses the raw
+# $((RANDOM % 11 + 1)) pick, never pick_random_template.
+r_case_block="$(grep -A 8 'r|R)' "$ROOT_DIR/selfsteal.sh" | sed -n '1,/;;/p')"
+assert_contains "$r_case_block" 'RANDOM % 11 + 1' \
+    "template_command's r) case still does its own legacy-only random pick"
+assert_not_contains "$r_case_block" "pick_random_template" \
+    "template_command's r) case does NOT call pick_random_template (deliberately unchanged, per its own comment)"
 
 # With a reachable manifest that has enabled templates, a random pick
 # should (eventually, over several tries) favour manifest ids.
