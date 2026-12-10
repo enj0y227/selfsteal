@@ -57,6 +57,14 @@
       "path": "installer/templates/templates/tower-defense",
       "version": "1.0.0",
       "enabled": true
+    },
+    {
+      "id": "storywave",
+      "name": "🎧 StoryWave - Сервис аудиокниг",
+      "description": "Страница входа premium-сервиса аудиокниг StoryWave: email/пароль, показать/скрыть пароль, «запомнить меня», демо-регистрация и восстановление доступа, без реальной авторизации (single-file, собственный клиентский роутер без сторонних библиотек)",
+      "path": "installer/templates/templates/storywave",
+      "version": "1.0.0",
+      "enabled": true
     }
   ]
 }

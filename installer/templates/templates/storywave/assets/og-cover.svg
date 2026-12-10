@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <radialGradient id="glow" cx="20%" cy="15%" r="60%">
+      <stop offset="0%" stop-color="#f3a046" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#15110c" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="#0f0c09"/>
+  <rect width="1200" height="630" fill="url(#glow)"/>
+  <g transform="translate(90,230)">
+    <rect width="64" height="64" rx="14" fill="#f3a046"/>
+    <g fill="none" stroke="#15110c" stroke-width="5" stroke-linecap="round">
+      <line x1="14" y1="32" x2="14" y2="32.1"/>
+      <line x1="22" y1="22" x2="22" y2="42"/>
+      <line x1="30" y1="14" x2="30" y2="50"/>
+      <line x1="38" y1="20" x2="38" y2="44"/>
+      <line x1="46" y1="26" x2="46" y2="38"/>
+      <line x1="54" y1="32" x2="54" y2="32.1"/>
+    </g>
+  </g>
+  <text x="178" y="282" font-family="Segoe UI, Arial, sans-serif" font-size="30" font-weight="700" letter-spacing="4" fill="#f3a046">STORYWAVE</text>
+  <text x="90" y="360" font-family="Segoe UI, Arial, sans-serif" font-size="52" font-weight="700" fill="#f3ecdf">Ваша следующая история</text>
+  <text x="90" y="420" font-family="Segoe UI, Arial, sans-serif" font-size="52" font-weight="700" fill="#f3ecdf">начинается здесь</text>
+</svg>

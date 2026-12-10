@@ -131,7 +131,7 @@ assert_contains "$bootstrap_out" "AFTER_TEMPLATE_LOADER_AVAILABLE=true" \
 assert_contains "$bootstrap_out" "AFTER_CADDY_GENERATOR_AVAILABLE=true" \
     "...and the Caddy generator too"
 
-suite "Scenario: end-to-end — first install picks a manifest template (space-frontier, blockworld, chess-arena, checkers-arena, slither-arena, neon-racing or tower-defense) and downloads it cleanly (requirements #2-#6)"
+suite "Scenario: end-to-end — first install picks a manifest template (space-frontier, blockworld, chess-arena, checkers-arena, slither-arena, neon-racing, tower-defense or storywave) and downloads it cleanly (requirements #2-#6)"
 HTML_DIR_TEST="$WORK_ROOT/html"
 mkdir -p "$HTML_DIR_TEST"
 e2e_out=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
@@ -168,11 +168,11 @@ e2e_out=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
 # favicon.ico, apple-touch-icon.png, og-image.png) added for the favicon/SEO
 # audit. blockworld adds THIRD_PARTY.md on top of that (7); space-frontier's
 # own 2 build assets (JS+CSS) on top of that (8).
-declare -A EXPECTED_FILE_COUNT=([space-frontier]=8 [blockworld]=7 [chess-arena]=6 [checkers-arena]=6 [slither-arena]=6 [neon-racing]=6 [tower-defense]=6)
+declare -A EXPECTED_FILE_COUNT=([space-frontier]=8 [blockworld]=7 [chess-arena]=6 [checkers-arena]=6 [slither-arena]=6 [neon-racing]=6 [tower-defense]=6 [storywave]=5)
 _is_known_template_id(){ local id="$1"; [ -n "${EXPECTED_FILE_COUNT[$id]+set}" ]; }
 
 e2e_selected="$(grep -o 'SELECTED_ID=.*' <<< "$e2e_out" | head -1 | cut -d= -f2)"
-assert_success "the first-install random pick is a real manifest id (space-frontier, blockworld, chess-arena, checkers-arena, slither-arena, neon-racing or tower-defense), not a legacy numeric id like Convertit" \
+assert_success "the first-install random pick is a real manifest id (space-frontier, blockworld, chess-arena, checkers-arena, slither-arena, neon-racing, tower-defense or storywave), not a legacy numeric id like Convertit" \
     _is_known_template_id "$e2e_selected"
 assert_contains "$e2e_out" "DOWNLOAD_EXIT=0" "download_selected_template succeeds for the picked template"
 
@@ -268,7 +268,7 @@ repeat_out=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
 ' 2>&1)
 run1_id="$(grep -o 'RUN1_ID=.*' <<< "$repeat_out" | head -1 | cut -d= -f2)"
 run2_id="$(grep -o 'RUN2_ID=.*' <<< "$repeat_out" | head -1 | cut -d= -f2)"
-assert_success "first run of a repeated install picks a real manifest template (space-frontier, blockworld, chess-arena, checkers-arena, slither-arena, neon-racing or tower-defense)" \
+assert_success "first run of a repeated install picks a real manifest template (space-frontier, blockworld, chess-arena, checkers-arena, slither-arena, neon-racing, tower-defense or storywave)" \
     _is_known_template_id "$run1_id"
 assert_success "second (repeated) run also picks a real manifest template — no legacy drift on re-run" \
     _is_known_template_id "$run2_id"
@@ -597,7 +597,7 @@ assert_eq "$num_menu_file_count7" "6" \
     "typing '7' installed the real tower-defense build (index.html + favicon/OG branding assets) via its display number"
 assert_file_exists "$TMPL_HTML_DIR_NUM7/index.html" "index.html landed via the real '7' menu flow"
 
-suite "Scenario: template_command's interactive menu — a display number beyond the current manifest (e.g. '8', with 7 templates listed) is an invalid choice, not a legacy id (requirement #2)"
+suite "Scenario: template_command's interactive menu — a display number beyond the current manifest (e.g. '9', with 8 templates listed) is an invalid choice, not a legacy id (requirement #2)"
 TMPL_APP_DIR2="$WORK_ROOT/app-tmpl-legacy"
 TMPL_HTML_DIR2="$TMPL_APP_DIR2/html"
 mkdir -p "$TMPL_HTML_DIR2"
@@ -622,11 +622,11 @@ legacy_menu_out=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
     WEB_SERVER="caddy"
     LEGACY_DOWNLOAD_CALLED=false
     download_template() { LEGACY_DOWNLOAD_CALLED=true; return 1; }
-    printf "8\n0\n" | template_command
+    printf "9\n0\n" | template_command
     echo "LEGACY_DOWNLOAD_CALLED=$LEGACY_DOWNLOAD_CALLED"
 ' 2>&1)
 assert_contains "$legacy_menu_out" "Invalid option" \
-    "typing '8' (one past the 7 real manifest entries) at the real menu prompt is an invalid option, not a template choice"
+    "typing '9' (one past the 8 real manifest entries) at the real menu prompt is an invalid option, not a template choice"
 assert_contains "$legacy_menu_out" "LEGACY_DOWNLOAD_CALLED=false" \
     "...and it never reaches download_template() either"
 legacy_menu_file_count="$(find "$TMPL_HTML_DIR2" -type f 2>/dev/null | wc -l | tr -d ' ')"
