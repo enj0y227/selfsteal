@@ -125,75 +125,14 @@
         </button>
       </form>
 
-      <p class="auth-card__footer">
-        Впервые в StoryWave?
-        <a href="/register" data-route class="link link--accent">Создать демо-аккаунт</a>
+      <p class="auth-card__footer auth-card__footer--note">
+        Регистрация временно недоступна. Доступ к библиотеке предоставляется действующим пользователям.
       </p>
 
       <p class="legal">
         Продолжая, вы соглашаетесь с
         <a href="#terms" class="link">условиями использования</a> и
         <a href="#privacy" class="link">политикой конфиденциальности</a>.
-      </p>
-    </div>
-  </template>
-
-  <template id="tpl-register">
-    <div class="auth-card" data-view="register">
-      <div class="auth-card__brand-mobile">
-        <svg viewBox="0 0 64 64" width="26" height="26">
-          <rect width="64" height="64" rx="14" fill="#f3a046"/>
-          <g fill="none" stroke="#15110c" stroke-width="5" stroke-linecap="round">
-            <line x1="14" y1="32" x2="14" y2="32.1"/>
-            <line x1="22" y1="22" x2="22" y2="42"/>
-            <line x1="30" y1="14" x2="30" y2="50"/>
-            <line x1="38" y1="20" x2="38" y2="44"/>
-            <line x1="46" y1="26" x2="46" y2="38"/>
-            <line x1="54" y1="32" x2="54" y2="32.1"/>
-          </g>
-        </svg>
-        <span>STORYWAVE</span>
-      </div>
-
-      <h2 class="auth-card__title">Создайте демо-аккаунт</h2>
-      <p class="auth-card__subtitle">Это демонстрационная форма — данные никуда не отправляются.</p>
-
-      <form class="auth-form" data-form="register" novalidate>
-        <label class="field">
-          <span class="field__label">Имя</span>
-          <input class="field__input" type="text" name="name" autocomplete="name" placeholder="Как вас называть">
-          <span class="field__error" data-error="name"></span>
-        </label>
-
-        <label class="field">
-          <span class="field__label">Электронная почта</span>
-          <input class="field__input" type="email" name="email" autocomplete="email" placeholder="you@example.com">
-          <span class="field__error" data-error="email"></span>
-        </label>
-
-        <label class="field">
-          <span class="field__label">Пароль</span>
-          <div class="field__control">
-            <input class="field__input" type="password" name="password" autocomplete="new-password" placeholder="Минимум 8 символов">
-            <button type="button" class="field__toggle" data-toggle-password aria-label="Показать пароль">
-              <svg class="icon-eye" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 5c-5 0-9 4.5-10 7 1 2.5 5 7 10 7s9-4.5 10-7c-1-2.5-5-7-10-7zm0 11.5A4.5 4.5 0 1 1 12 7.5a4.5 4.5 0 0 1 0 9zm0-2a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg>
-              <svg class="icon-eye-off" viewBox="0 0 24 24" width="18" height="18" hidden><path fill="currentColor" d="M3.3 2.3 2 3.6l3.1 3.1C3.1 8.3 1.6 10.2 1 12c1 2.5 5 7 10 7 1.8 0 3.5-.5 5-1.3l3.1 3.1 1.3-1.3L3.3 2.3zM12 16.5c-.5 0-.9-.1-1.3-.2l-6.8-6.8C5.3 7.6 8.4 5.5 12 5.5c5 0 9 4.5 10 7-.4.9-1.3 2.1-2.5 3.3l-2-2c.2-.5.3-1 .3-1.6a4.5 4.5 0 0 0-6.2-4.2l1.6 1.6a2.5 2.5 0 0 1 2.7 3.3l-3.9-3.9A2.5 2.5 0 0 0 9.5 12c0 .3 0 .6.1.9l2.4 2.4c0 0 0 .1 0 0z"/></svg>
-            </button>
-          </div>
-          <span class="field__error" data-error="password"></span>
-        </label>
-
-        <span class="field__error field__error--form" data-error="form"></span>
-
-        <button type="submit" class="btn btn--primary">
-          <span class="btn__label">Создать аккаунт</span>
-          <span class="btn__spinner" hidden></span>
-        </button>
-      </form>
-
-      <p class="auth-card__footer">
-        Уже есть аккаунт?
-        <a href="/login" data-route class="link link--accent">Войти</a>
       </p>
     </div>
   </template>
@@ -216,7 +155,7 @@
       </div>
 
       <h2 class="auth-card__title">Восстановление доступа</h2>
-      <p class="auth-card__subtitle">Укажите почту, и мы пришлём демо-ссылку для восстановления.</p>
+      <p class="auth-card__subtitle">Укажите почту, привязанную к аккаунту, и мы отправим ссылку для восстановления доступа.</p>
 
       <form class="auth-form" data-form="forgot" novalidate>
         <label class="field">

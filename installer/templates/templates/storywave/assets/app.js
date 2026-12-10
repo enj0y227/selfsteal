@@ -6,13 +6,14 @@
 
   var ROUTES = {
     "/login": { template: "tpl-login", title: "StoryWave — Войдите в свою библиотеку" },
-    "/register": { template: "tpl-register", title: "StoryWave — Создать демо-аккаунт" },
     "/forgot-password": { template: "tpl-forgot", title: "StoryWave — Восстановление доступа" }
   };
 
   function normalizePath(path) {
     if (path === "/" || path === "") return "/login";
-    return path.replace(/\/+$/, "") || "/login";
+    var clean = path.replace(/\/+$/, "") || "/login";
+    if (clean === "/register") return "/login";
+    return clean;
   }
 
   function render(path) {
@@ -44,21 +45,6 @@
   window.addEventListener("popstate", function () {
     render(location.pathname);
   });
-
-  function showToast(message) {
-    var toast = document.querySelector(".toast");
-    if (!toast) {
-      toast = document.createElement("div");
-      toast.className = "toast";
-      document.body.appendChild(toast);
-    }
-    toast.textContent = message;
-    toast.classList.add("is-visible");
-    clearTimeout(toast._hideTimer);
-    toast._hideTimer = setTimeout(function () {
-      toast.classList.remove("is-visible");
-    }, 3200);
-  }
 
   function setFieldError(form, name, message) {
     var input = form.querySelector('[name="' + name + '"]');
@@ -115,7 +101,6 @@
     form.addEventListener("submit", function (event) {
       event.preventDefault();
       if (view === "login") return handleLogin(form);
-      if (view === "register") return handleRegister(form);
       if (view === "forgot") return handleForgot(form);
     });
   }
@@ -143,56 +128,18 @@
 
     try {
       if (form.remember.checked) {
-        localStorage.setItem("storywave_demo_remember_email", email);
+        localStorage.setItem("storywave_remember_email", email);
       } else {
-        localStorage.removeItem("storywave_demo_remember_email");
+        localStorage.removeItem("storywave_remember_email");
       }
     } catch (e) {
-      /* storage may be unavailable (private mode) — demo flow still works */
+      /* storage may be unavailable (private mode) */
     }
 
     setLoading(form, true);
     setTimeout(function () {
       setLoading(form, false);
-      showToast("Это демонстрационный шаблон — вход не подключён к серверу.");
-      showSuccess("Демо-вход выполнен", "В реальном продукте здесь откроется ваша библиотека аудиокниг. Эта страница — витрина оформления, без настоящей авторизации.");
-    }, 700);
-  }
-
-  function handleRegister(form) {
-    var name = form.name.value.trim();
-    var email = form.email.value.trim();
-    var password = form.password.value;
-    setFieldError(form, "name", "");
-    setFieldError(form, "email", "");
-    setFieldError(form, "password", "");
-    setFormError(form, "");
-
-    var hasError = false;
-    if (!name) {
-      setFieldError(form, "name", "Укажите имя.");
-      hasError = true;
-    }
-    if (!email) {
-      setFieldError(form, "email", "Укажите электронную почту.");
-      hasError = true;
-    } else if (!EMAIL_RE.test(email)) {
-      setFieldError(form, "email", "Проверьте формат почты.");
-      hasError = true;
-    }
-    if (!password) {
-      setFieldError(form, "password", "Введите пароль.");
-      hasError = true;
-    } else if (password.length < 8) {
-      setFieldError(form, "password", "Минимум 8 символов.");
-      hasError = true;
-    }
-    if (hasError) return;
-
-    setLoading(form, true);
-    setTimeout(function () {
-      setLoading(form, false);
-      showSuccess("Демо-аккаунт создан", "Регистрация здесь ничего не сохраняет и не отправляет на сервер — это только демонстрация интерфейса.");
+      setFormError(form, "Не удалось войти. Проверьте email и пароль и повторите попытку.");
     }, 700);
   }
 
@@ -213,9 +160,15 @@
     setLoading(form, true);
     setTimeout(function () {
       setLoading(form, false);
-      showSuccess("Ссылка отправлена", "В демо-режиме письмо никуда не уходит. В реальном сервисе на " + email + " пришла бы ссылка для восстановления доступа.");
+      showSuccess("Проверьте почту", "Если адрес " + email + " зарегистрирован в системе, на него отправлена ссылка для восстановления доступа.");
     }, 700);
   }
 
-  render(location.pathname);
+  (function initialRoute() {
+    var target = normalizePath(location.pathname);
+    if (target !== location.pathname) {
+      history.replaceState({}, "", target);
+    }
+    render(target);
+  })();
 })();
