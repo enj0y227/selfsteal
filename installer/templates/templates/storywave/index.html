@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StoryWave — Войдите в свою библиотеку</title>
+  <meta name="description" content="StoryWave — сервис аудиокниг. Войдите, чтобы продолжить слушать свою библиотеку историй.">
+  <meta name="theme-color" content="#15110c">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="StoryWave">
+  <meta property="og:title" content="StoryWave — Ваша следующая история начинается здесь">
+  <meta property="og:description" content="Войдите в StoryWave, чтобы продолжить слушать аудиокниги из вашей библиотеки.">
+  <meta property="og:image" content="assets/og-cover.svg">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="StoryWave">
+  <meta name="twitter:description" content="Ваша следующая история начинается здесь.">
+
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <div class="bg-decor" aria-hidden="true">
+    <div class="bg-glow bg-glow--one"></div>
+    <div class="bg-glow bg-glow--two"></div>
+  </div>
+
+  <div class="layout">
+    <section class="showcase" aria-hidden="true">
+      <div class="showcase__brand">
+        <svg class="brand-mark" viewBox="0 0 64 64" width="34" height="34">
+          <rect width="64" height="64" rx="14" fill="currentColor" class="brand-mark__bg"/>
+          <g fill="none" stroke="#15110c" stroke-width="5" stroke-linecap="round">
+            <line x1="14" y1="32" x2="14" y2="32.1"/>
+            <line x1="22" y1="22" x2="22" y2="42"/>
+            <line x1="30" y1="14" x2="30" y2="50"/>
+            <line x1="38" y1="20" x2="38" y2="44"/>
+            <line x1="46" y1="26" x2="46" y2="38"/>
+            <line x1="54" y1="32" x2="54" y2="32.1"/>
+          </g>
+        </svg>
+        <span>STORYWAVE</span>
+      </div>
+
+      <h1 class="showcase__title">Ваша следующая история<br>начинается здесь</h1>
+      <p class="showcase__subtitle">
+        Тысячи аудиокниг, подкастов и авторских историй — в одном месте.
+        Продолжайте слушать там, где остановились, на любом устройстве.
+      </p>
+
+      <div class="shelf">
+        <div class="shelf__cover shelf__cover--1"><span>Тени<br>города</span></div>
+        <div class="shelf__cover shelf__cover--2"><span>Голос<br>моря</span></div>
+        <div class="shelf__cover shelf__cover--3"><span>Полночный<br>экспресс</span></div>
+        <div class="shelf__cover shelf__cover--4"><span>Зимний<br>сад</span></div>
+        <div class="shelf__cover shelf__cover--5"><span>Хроники<br>звёзд</span></div>
+      </div>
+
+      <div class="wave" role="presentation">
+        <span></span><span></span><span></span><span></span><span></span>
+        <span></span><span></span><span></span><span></span><span></span>
+        <span></span><span></span><span></span><span></span><span></span>
+        <span></span><span></span><span></span><span></span><span></span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel__inner" id="app"></div>
+    </section>
+  </div>
+
+  <template id="tpl-login">
+    <div class="auth-card" data-view="login">
+      <div class="auth-card__brand-mobile">
+        <svg viewBox="0 0 64 64" width="26" height="26">
+          <rect width="64" height="64" rx="14" fill="#f3a046"/>
+          <g fill="none" stroke="#15110c" stroke-width="5" stroke-linecap="round">
+            <line x1="14" y1="32" x2="14" y2="32.1"/>
+            <line x1="22" y1="22" x2="22" y2="42"/>
+            <line x1="30" y1="14" x2="30" y2="50"/>
+            <line x1="38" y1="20" x2="38" y2="44"/>
+            <line x1="46" y1="26" x2="46" y2="38"/>
+            <line x1="54" y1="32" x2="54" y2="32.1"/>
+          </g>
+        </svg>
+        <span>STORYWAVE</span>
+      </div>
+
+      <h2 class="auth-card__title">Добро пожаловать обратно</h2>
+      <p class="auth-card__subtitle">Войдите, чтобы продолжить слушать свою библиотеку.</p>
+
+      <form class="auth-form" data-form="login" novalidate>
+        <label class="field">
+          <span class="field__label">Электронная почта</span>
+          <input class="field__input" type="email" name="email" autocomplete="email" placeholder="you@example.com">
+          <span class="field__error" data-error="email"></span>
+        </label>
+
+        <label class="field">
+          <span class="field__label">Пароль</span>
+          <div class="field__control">
+            <input class="field__input" type="password" name="password" autocomplete="current-password" placeholder="••••••••">
+            <button type="button" class="field__toggle" data-toggle-password aria-label="Показать пароль">
+              <svg class="icon-eye" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 5c-5 0-9 4.5-10 7 1 2.5 5 7 10 7s9-4.5 10-7c-1-2.5-5-7-10-7zm0 11.5A4.5 4.5 0 1 1 12 7.5a4.5 4.5 0 0 1 0 9zm0-2a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg>
+              <svg class="icon-eye-off" viewBox="0 0 24 24" width="18" height="18" hidden><path fill="currentColor" d="M3.3 2.3 2 3.6l3.1 3.1C3.1 8.3 1.6 10.2 1 12c1 2.5 5 7 10 7 1.8 0 3.5-.5 5-1.3l3.1 3.1 1.3-1.3L3.3 2.3zM12 16.5c-.5 0-.9-.1-1.3-.2l-6.8-6.8C5.3 7.6 8.4 5.5 12 5.5c5 0 9 4.5 10 7-.4.9-1.3 2.1-2.5 3.3l-2-2c.2-.5.3-1 .3-1.6a4.5 4.5 0 0 0-6.2-4.2l1.6 1.6a2.5 2.5 0 0 1 2.7 3.3l-3.9-3.9A2.5 2.5 0 0 0 9.5 12c0 .3 0 .6.1.9l2.4 2.4c0 0 0 .1 0 0z"/></svg>
+            </button>
+          </div>
+          <span class="field__error" data-error="password"></span>
+        </label>
+
+        <div class="auth-form__row">
+          <label class="checkbox">
+            <input type="checkbox" name="remember">
+            <span>Запомнить меня</span>
+          </label>
+          <a href="/forgot-password" data-route class="link">Забыли пароль?</a>
+        </div>
+
+        <span class="field__error field__error--form" data-error="form"></span>
+
+        <button type="submit" class="btn btn--primary">
+          <span class="btn__label">Войти</span>
+          <span class="btn__spinner" hidden></span>
+        </button>
+      </form>
+
+      <p class="auth-card__footer">
+        Впервые в StoryWave?
+        <a href="/register" data-route class="link link--accent">Создать демо-аккаунт</a>
+      </p>
+
+      <p class="legal">
+        Продолжая, вы соглашаетесь с
+        <a href="#terms" class="link">условиями использования</a> и
+        <a href="#privacy" class="link">политикой конфиденциальности</a>.
+      </p>
+    </div>
+  </template>
+
+  <template id="tpl-register">
+    <div class="auth-card" data-view="register">
+      <div class="auth-card__brand-mobile">
+        <svg viewBox="0 0 64 64" width="26" height="26">
+          <rect width="64" height="64" rx="14" fill="#f3a046"/>
+          <g fill="none" stroke="#15110c" stroke-width="5" stroke-linecap="round">
+            <line x1="14" y1="32" x2="14" y2="32.1"/>
+            <line x1="22" y1="22" x2="22" y2="42"/>
+            <line x1="30" y1="14" x2="30" y2="50"/>
+            <line x1="38" y1="20" x2="38" y2="44"/>
+            <line x1="46" y1="26" x2="46" y2="38"/>
+            <line x1="54" y1="32" x2="54" y2="32.1"/>
+          </g>
+        </svg>
+        <span>STORYWAVE</span>
+      </div>
+
+      <h2 class="auth-card__title">Создайте демо-аккаунт</h2>
+      <p class="auth-card__subtitle">Это демонстрационная форма — данные никуда не отправляются.</p>
+
+      <form class="auth-form" data-form="register" novalidate>
+        <label class="field">
+          <span class="field__label">Имя</span>
+          <input class="field__input" type="text" name="name" autocomplete="name" placeholder="Как вас называть">
+          <span class="field__error" data-error="name"></span>
+        </label>
+
+        <label class="field">
+          <span class="field__label">Электронная почта</span>
+          <input class="field__input" type="email" name="email" autocomplete="email" placeholder="you@example.com">
+          <span class="field__error" data-error="email"></span>
+        </label>
+
+        <label class="field">
+          <span class="field__label">Пароль</span>
+          <div class="field__control">
+            <input class="field__input" type="password" name="password" autocomplete="new-password" placeholder="Минимум 8 символов">
+            <button type="button" class="field__toggle" data-toggle-password aria-label="Показать пароль">
+              <svg class="icon-eye" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 5c-5 0-9 4.5-10 7 1 2.5 5 7 10 7s9-4.5 10-7c-1-2.5-5-7-10-7zm0 11.5A4.5 4.5 0 1 1 12 7.5a4.5 4.5 0 0 1 0 9zm0-2a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg>
+              <svg class="icon-eye-off" viewBox="0 0 24 24" width="18" height="18" hidden><path fill="currentColor" d="M3.3 2.3 2 3.6l3.1 3.1C3.1 8.3 1.6 10.2 1 12c1 2.5 5 7 10 7 1.8 0 3.5-.5 5-1.3l3.1 3.1 1.3-1.3L3.3 2.3zM12 16.5c-.5 0-.9-.1-1.3-.2l-6.8-6.8C5.3 7.6 8.4 5.5 12 5.5c5 0 9 4.5 10 7-.4.9-1.3 2.1-2.5 3.3l-2-2c.2-.5.3-1 .3-1.6a4.5 4.5 0 0 0-6.2-4.2l1.6 1.6a2.5 2.5 0 0 1 2.7 3.3l-3.9-3.9A2.5 2.5 0 0 0 9.5 12c0 .3 0 .6.1.9l2.4 2.4c0 0 0 .1 0 0z"/></svg>
+            </button>
+          </div>
+          <span class="field__error" data-error="password"></span>
+        </label>
+
+        <span class="field__error field__error--form" data-error="form"></span>
+
+        <button type="submit" class="btn btn--primary">
+          <span class="btn__label">Создать аккаунт</span>
+          <span class="btn__spinner" hidden></span>
+        </button>
+      </form>
+
+      <p class="auth-card__footer">
+        Уже есть аккаунт?
+        <a href="/login" data-route class="link link--accent">Войти</a>
+      </p>
+    </div>
+  </template>
+
+  <template id="tpl-forgot">
+    <div class="auth-card" data-view="forgot">
+      <div class="auth-card__brand-mobile">
+        <svg viewBox="0 0 64 64" width="26" height="26">
+          <rect width="64" height="64" rx="14" fill="#f3a046"/>
+          <g fill="none" stroke="#15110c" stroke-width="5" stroke-linecap="round">
+            <line x1="14" y1="32" x2="14" y2="32.1"/>
+            <line x1="22" y1="22" x2="22" y2="42"/>
+            <line x1="30" y1="14" x2="30" y2="50"/>
+            <line x1="38" y1="20" x2="38" y2="44"/>
+            <line x1="46" y1="26" x2="46" y2="38"/>
+            <line x1="54" y1="32" x2="54" y2="32.1"/>
+          </g>
+        </svg>
+        <span>STORYWAVE</span>
+      </div>
+
+      <h2 class="auth-card__title">Восстановление доступа</h2>
+      <p class="auth-card__subtitle">Укажите почту, и мы пришлём демо-ссылку для восстановления.</p>
+
+      <form class="auth-form" data-form="forgot" novalidate>
+        <label class="field">
+          <span class="field__label">Электронная почта</span>
+          <input class="field__input" type="email" name="email" autocomplete="email" placeholder="you@example.com">
+          <span class="field__error" data-error="email"></span>
+        </label>
+
+        <span class="field__error field__error--form" data-error="form"></span>
+
+        <button type="submit" class="btn btn--primary">
+          <span class="btn__label">Отправить ссылку</span>
+          <span class="btn__spinner" hidden></span>
+        </button>
+      </form>
+
+      <p class="auth-card__footer">
+        <a href="/login" data-route class="link link--accent">← Вернуться ко входу</a>
+      </p>
+    </div>
+  </template>
+
+  <template id="tpl-success">
+    <div class="auth-card auth-card--success" data-view="success">
+      <div class="success-mark">
+        <svg viewBox="0 0 24 24" width="30" height="30"><path fill="none" stroke="#15110c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M4 12.5 9.5 18 20 6"/></svg>
+      </div>
+      <h2 class="auth-card__title" data-success-title>Готово</h2>
+      <p class="auth-card__subtitle" data-success-text></p>
+      <button type="button" class="btn btn--ghost" data-success-back>← Вернуться ко входу</button>
+    </div>
+  </template>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>
