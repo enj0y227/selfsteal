@@ -22,7 +22,7 @@
   ----------------------------------------------------------------------------
   Dependencies (CDN only, no build step):
     * Three.js r128 (UMD build, exposes global THREE)
-    * JSZip 3.10   (reads resource-pack .zip files)
+    * JSZip 3.10   (compresses the saved-world copy for localStorage)
 
   The file is organised as a sequence of independent "systems". Each system is
   a plain object / class attached to the global scope so it can be inspected
@@ -32,8 +32,8 @@
     1.  Utilities: constants, PRNG, simplex noise, growable buffers
     2.  Block registry + item registry
     3.  Recipes (crafting / smelting / fuel)
-    4.  Procedural textures (fallback when no resource pack is loaded)
-    5.  Texture atlas + resource pack loader + inventory icons
+    4.  Procedural textures
+    5.  Texture atlas + inventory icons
     6.  World storage (chunks, tile entities, block change pipeline)
     7.  Terrain generation (biomes, caves, ores, trees, structures)
     8.  Lighting engine (sky light + block light BFS)
@@ -135,9 +135,6 @@
   .controls { font-size: 12px; columns: 2; column-gap: 24px; }
   .controls div { margin: 2px 0; }
   kbd { background: #444; color: #fff; padding: 1px 5px; border-radius: 3px; font-family: inherit; font-size: 11px; }
-  #dropzone { border: 3px dashed #666; padding: 14px; text-align: center; font-size: 12px; margin: 8px 0; background: rgba(255,255,255,0.25); }
-  #dropzone.over { border-color: var(--accent); background: rgba(56,189,248,0.25); }
-  #packstatus { font-size: 11px; color: #204020; min-height: 14px; }
   #title-logo { font-size: 42px; font-weight: bold; letter-spacing: 2px; color: #fff; text-shadow: 3px 3px #16222c, 0 0 18px rgba(56,189,248,0.55); margin: 0 0 4px 0; text-align: center; }
   #title-sub { text-align: center; color: #7fd9ff; font-size: 12px; margin-bottom: 12px; text-shadow: 1px 1px #000; }
   #title-nav { text-align: center; margin-bottom: 10px; }
@@ -199,11 +196,6 @@
         <button class="btn" id="btn-newworld">New World (title screen)</button>
         <label>Render distance <input type="range" id="rd-slider" min="2" max="12" value="6"> <span id="rd-val">6</span></label>
       </div>
-      <div class="row">
-        <label>Resource pack (.zip): <input type="file" id="pack-file-2" accept=".zip"></label>
-        <button class="btn small" id="btn-unload-pack">Use procedural textures</button>
-        <span id="packstatus2" class="warn"></span>
-      </div>
       <h2>Controls</h2>
       <div class="controls">
         <div><kbd>W A S D</kbd> move &nbsp; <kbd>Mouse</kbd> look</div>
@@ -254,13 +246,6 @@
         <button class="btn" id="btn-play">Play New World</button>
         <button class="btn" id="btn-continue">Continue Saved World</button>
       </div>
-      <div id="dropzone">
-        Drop a compatible resource pack (.zip) here, or
-        <label class="btn small" for="pack-file">Choose .zip</label>
-        <input type="file" id="pack-file" accept=".zip" class="hidden">
-        <div id="packstatus">No pack loaded — using procedural textures.</div>
-      </div>
-      <p style="font-size:11px;color:#aaa">Packs can be loaded at any time from the pause menu. OptiFine/CTM/animation metadata is ignored. Works with 16x, 32x, 64x packs.</p>
     </div>
   </div>
 
@@ -290,7 +275,7 @@
           <tr><th>Metric</th><th>Value</th></tr>
           <tr><td>Biomes</td><td>10</td></tr>
           <tr><td>Crafting recipes</td><td>60+</td></tr>
-          <tr><td>Block types</td><td>Procedural + resource-pack</td></tr>
+          <tr><td>Block types</td><td>Procedural</td></tr>
           <tr><td>Save format</td><td>Local, per-browser (localStorage)</td></tr>
         </table>
       </div>
@@ -1282,66 +1267,6 @@ function tintColor(block, face) {
   return null;
 }
 
-/* ---- Resource pack loader ------------------------------------------------ */
-// Legacy (1.12 and older) texture names mapped onto modern names.
-const TEX_ALIASES = {
-  grass_top: 'grass_block_top', grass_side: 'grass_block_side', grass_side_snowed: 'grass_block_snow',
-  log_oak: 'oak_log', log_oak_top: 'oak_log_top', log_birch: 'birch_log', log_birch_top: 'birch_log_top', log_spruce: 'spruce_log', log_spruce_top: 'spruce_log_top',
-  planks_oak: 'oak_planks', planks_birch: 'birch_planks', planks_spruce: 'spruce_planks',
-  leaves_oak: 'oak_leaves', leaves_birch: 'birch_leaves', leaves_spruce: 'spruce_leaves',
-  sapling_oak: 'oak_sapling', sapling_birch: 'birch_sapling', sapling_spruce: 'spruce_sapling',
-  stone_granite: 'granite', stone_diorite: 'diorite', stone_andesite: 'andesite', stonebrick: 'stone_bricks', cobblestone_mossy: 'mossy_cobblestone',
-  tallgrass: 'short_grass', grass: 'short_grass', flower_dandelion: 'dandelion', flower_rose: 'poppy', flower_oxeye_daisy: 'oxeye_daisy',
-  pumpkin_face_off: 'pumpkin_side', pumpkin_face_on: 'jack_o_lantern', furnace_front_off: 'furnace_front', mob_spawner: 'spawner', fire_layer_0: 'fire_0',
-  grass_path_top: 'dirt_path_top', grass_path_side: 'dirt_path_side', door_wood_upper: 'oak_door_top', door_wood_lower: 'oak_door_bottom', door_wood: 'oak_door',
-  seeds_wheat: 'wheat_seeds', dye_powder_blue: 'lapis_lazuli', porkchop_raw: 'porkchop', porkchop_cooked: 'cooked_porkchop', beef_raw: 'beef', beef_cooked: 'cooked_beef',
-  chicken_raw: 'chicken', chicken_cooked: 'cooked_chicken', mutton_raw: 'mutton', mutton_cooked: 'cooked_mutton', bucket_empty: 'bucket', bucket_water: 'water_bucket', bucket_lava: 'lava_bucket',
-  redstone_torch_on: 'redstone_torch', redstone_lamp_off: 'redstone_lamp', melon: 'melon_slice', apple_red: 'apple', snowball: 'snowball', string: 'string', redstone_dust: 'redstone'
-};
-for (const c of WOOL_NAMES) TEX_ALIASES['wool_colored_' + c.replace('light_', 'silver_').replace('silver_gray', 'silver')] = c + '_wool';
-for (const k of ['pickaxe', 'axe', 'shovel', 'hoe', 'sword']) { TEX_ALIASES['wood_' + k] = 'wooden_' + k; TEX_ALIASES['gold_' + k] = 'golden_' + k; }
-for (let i = 0; i < 8; i++) TEX_ALIASES['wheat_stage_' + i] = 'wheat_stage' + i;
-
-const ResourcePack = {
-  loaded: false, name: '', count: 0, total: 0,
-  async load(file) {
-    const zip = await JSZip.loadAsync(file);
-    const wanted = new Set(Atlas.names);
-    const found = new Map();
-    const re = /(^|\/)assets\/minecraft\/textures\/(block|blocks|item|items)\/([a-z0-9_\-]+)\.png$/;
-    zip.forEach((path, entry) => {
-      if (entry.dir) return;
-      const lower = path.toLowerCase();
-      // Ignore OptiFine / MCPatcher extensions (CTM, CIT, emissive, random mobs) and metadata files.
-      if (lower.includes('optifine/') || lower.includes('mcpatcher/') || lower.includes('/ctm/') || lower.endsWith('.mcmeta') || lower.endsWith('.properties')) return;
-      const m = lower.match(re); if (!m) return;
-      let name = m[3];
-      if (TEX_ALIASES[name]) name = TEX_ALIASES[name];
-      if (!wanted.has(name)) return;
-      const isItemFolder = m[2].startsWith('item');
-      const it = Items.byName[name];
-      const wantsItemFolder = !!(it && it.type !== 'block');
-      // Root-level assets beat version overlay folders (components_1.21/assets/...), and the matching folder type beats the other.
-      const prio = (lower.startsWith('assets/') ? 4 : 0) + ((isItemFolder === wantsItemFolder) ? 2 : 1);
-      const prev = found.get(name);
-      if (!prev || prev.prio < prio) found.set(name, { entry, prio });
-    });
-    const images = new Map();
-    await Promise.all([...found].map(async ([name, { entry }]) => {
-      try { const blob = await entry.async('blob'); images.set(name, await blobToImage(blob)); }
-      catch (e) { console.warn('Resource pack: could not decode ' + name, e); }
-    }));
-    Atlas.packImages = images;
-    Atlas.build();
-    this.loaded = true; this.name = file.name; this.count = images.size; this.total = wanted.size;
-    return { count: images.size, total: wanted.size };
-  },
-  unload() { Atlas.packImages = new Map(); Atlas.build(); this.loaded = false; this.name = ''; this.count = 0; }
-};
-function blobToImage(blob) {
-  if (window.createImageBitmap) return createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).catch(() => createImageBitmap(blob));
-  return new Promise((res, rej) => { const url = URL.createObjectURL(blob); const img = new Image(); img.onload = () => { URL.revokeObjectURL(url); res(img); }; img.onerror = rej; img.src = url; });
-}
 /* ============================================================================
    6. WORLD STORAGE — chunks, tile entities, the block-change pipeline
    ----------------------------------------------------------------------------
@@ -4322,33 +4247,6 @@ const Save = {
 /* ---- Menus / DOM wiring ----------------------------------------------------- */
 const Menus = {
   init() {
-    const packStatus = (txt) => { $('packstatus').textContent = txt; $('packstatus2').textContent = txt; };
-    const loadPack = async (file) => {
-      if (!file) return;
-      packStatus('Loading ' + file.name + ' …');
-      try { const r = await ResourcePack.load(file); packStatus(`Loaded "${file.name}": ${r.count}/${r.total} textures matched, ${Atlas.tileRes}x resolution (missing ones use procedural art).`); HUD.message('Resource pack loaded: ' + file.name); }
-      catch (e) { console.error(e); packStatus('Failed to read pack: ' + e.message); }
-    };
-    $('pack-file').addEventListener('change', (e) => loadPack(e.target.files[0]));
-    $('pack-file-2').addEventListener('change', (e) => loadPack(e.target.files[0]));
-    $('btn-unload-pack').addEventListener('click', () => { ResourcePack.unload(); packStatus('No pack loaded — using procedural textures.'); });
-    const dz = $('dropzone');
-    ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('over'); }));
-    ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('over'); }));
-    dz.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f && f.name.toLowerCase().endsWith('.zip')) loadPack(f); else packStatus('Please drop a .zip resource pack'); });
-    // Whole-window drop also works while playing
-    window.addEventListener('dragover', (e) => e.preventDefault());
-    window.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f && f.name.toLowerCase().endsWith('.zip')) loadPack(f); });
-
-    // Auto-load a pack served next to index.html (needs http://, not file://): ?pack=name.zip or resourcepack.zip
-    if (location.protocol.startsWith('http')) {
-      const packUrl = new URLSearchParams(location.search).get('pack') || 'resourcepack.zip';
-      packStatus('Checking for ' + packUrl + ' …');
-      fetch(packUrl).then(r => r.ok ? r.blob() : null).then(blob => {
-        if (!blob || blob.size < 1024) { packStatus('No pack loaded — using procedural textures. Drop a .zip here to load one.'); return; }
-        return loadPack(new File([blob], packUrl.split('/').pop()));
-      }).catch(() => packStatus('No pack loaded — using procedural textures.'));
-    }
     $('btn-play').addEventListener('click', () => {
       const seed = $('seed-input').value.trim() || String(Math.floor(Math.random() * 1e9));
       Game.mode = $('mode-select').value; ChunkManager.setRenderDistance(parseInt($('rd-input').value) || 6); $('rd-slider').value = ChunkManager.renderDistance; $('rd-val').textContent = ChunkManager.renderDistance;

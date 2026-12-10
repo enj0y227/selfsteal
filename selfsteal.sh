@@ -8,7 +8,7 @@
 # ╚════════════════════════════════════════════════════════════════╝
 # VERSION=2.11.3
 
-SCRIPT_VERSION="2.11.5"
+SCRIPT_VERSION="2.12.0"
 
 # Handle @ prefix for consistency with other scripts
 if [ $# -gt 0 ] && [ "$1" = "@" ]; then
@@ -163,6 +163,7 @@ declare -A TEMPLATE_NAMES=(
 SELFSTEAL_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 TEMPLATE_LOADER_LIB="$SELFSTEAL_SCRIPT_DIR/installer/lib/template_loader.sh"
 CADDY_GENERATOR_LIB="$SELFSTEAL_SCRIPT_DIR/installer/lib/caddy_generator.sh"
+AUTO_UPDATE_LIB="$SELFSTEAL_SCRIPT_DIR/installer/lib/auto_update.sh"
 
 # Template repository configuration — defaults to this project's own repo
 # (it hosts both the installer and its template manifest side by side, see
@@ -194,6 +195,7 @@ TEMPLATES_FORCE_REFRESH=false
 # behavioural mismatch.
 SELFSTEAL_REQUIRES_TEMPLATE_LOADER_API=1
 SELFSTEAL_REQUIRES_CADDY_GENERATOR_API=1
+SELFSTEAL_REQUIRES_AUTO_UPDATE_API=1
 
 TEMPLATE_LOADER_AVAILABLE=false
 if [ -f "$TEMPLATE_LOADER_LIB" ]; then
@@ -217,6 +219,19 @@ if [ -f "$CADDY_GENERATOR_LIB" ]; then
     else
         echo "WARNING: installer/lib/caddy_generator.sh API version (${CADDY_GENERATOR_API_VERSION:-unknown}) does not match what this selfsteal.sh needs ($SELFSTEAL_REQUIRES_CADDY_GENERATOR_API)." >&2
         echo "WARNING: the Caddyfile/compose generator is disabled for this run. Falling back to the legacy inline generation in create_caddy_config." >&2
+        echo "WARNING: this usually means selfsteal.sh and installer/ were updated out of sync — run '$APP_NAME update' to resync both." >&2
+    fi
+fi
+
+AUTO_UPDATE_AVAILABLE=false
+if [ -f "$AUTO_UPDATE_LIB" ]; then
+    # shellcheck source=installer/lib/auto_update.sh
+    source "$AUTO_UPDATE_LIB"
+    if [ "${AUTO_UPDATE_API_VERSION:-0}" = "$SELFSTEAL_REQUIRES_AUTO_UPDATE_API" ]; then
+        AUTO_UPDATE_AVAILABLE=true
+    else
+        echo "WARNING: installer/lib/auto_update.sh API version (${AUTO_UPDATE_API_VERSION:-unknown}) does not match what this selfsteal.sh needs ($SELFSTEAL_REQUIRES_AUTO_UPDATE_API)." >&2
+        echo "WARNING: the periodic auto-update mechanism is disabled for this run — the manual 'update' command is unaffected." >&2
         echo "WARNING: this usually means selfsteal.sh and installer/ were updated out of sync — run '$APP_NAME update' to resync both." >&2
     fi
 fi
@@ -4171,6 +4186,20 @@ install_command() {
     printf "   ${WHITE}%-20s${NC} ${GRAY}%s${NC}\n" "Installed Template:" "$installed_template"
     printf "   ${WHITE}%-20s${NC} ${GRAY}%s${NC}\n" "Management Command:" "$APP_NAME"
     printf "   ${WHITE}%-20s${NC} ${GRAY}%s${NC}\n" "Template Libraries:" "$([ "$mgmt_install_ok" = true ] && echo "installed at /usr/local/bin/installer/" || echo "NOT installed — see error above")"
+
+    # Best-effort: offer the periodic auto-update timer once the management
+    # script is actually in place (its ExecStart needs /usr/local/bin/$APP_NAME
+    # to exist). Never fatal to the install either way — see
+    # auto_update_enable_timer's own handling of a systemd-less host.
+    local auto_update_status_line="not available this run"
+    if [ "$mgmt_install_ok" = true ] && [ "$AUTO_UPDATE_AVAILABLE" = true ]; then
+        if auto_update_enable_timer >/dev/null 2>&1; then
+            auto_update_status_line="enabled, every $(au_get_interval_hours)h (menu option 15 to change)"
+        else
+            auto_update_status_line="not enabled (systemd unavailable — use '$APP_NAME update' manually)"
+        fi
+    fi
+    printf "   ${WHITE}%-20s${NC} ${GRAY}%s${NC}\n" "Auto-update:" "$auto_update_status_line"
     echo
 
     if [ "$install_fully_ok" != true ]; then
@@ -5015,6 +5044,21 @@ download_selected_template() {
         fi
         create_dir_safe "$HTML_DIR" || return 1
         if tpl_download "$TEMPLATES_MANIFEST_FILE" "$id" "$HTML_DIR"; then
+            # Record the PRISTINE (pre-mutation) content's checksum before
+            # randomize_template below rewrites title/CSS/etc — this is what
+            # the periodic auto-update's template sync (installer/lib/
+            # auto_update.sh) later diffs fresh GitHub downloads against, so
+            # its own anti-fingerprint mutation is never mistaken for an
+            # upstream content change. Best-effort only: if the auto-update
+            # library isn't available this run, the template still installs
+            # fine, auto-update's template sync just won't have an id to
+            # track until the template is reselected with it available.
+            if [ "${AUTO_UPDATE_AVAILABLE:-false}" = true ] && declare -F au_write_template_state >/dev/null 2>&1; then
+                local _tpl_version _tpl_checksum
+                _tpl_version="$(tpl_meta "$TEMPLATES_MANIFEST_FILE" "$id" version 2>/dev/null)"
+                _tpl_checksum="$(_au_dir_checksum "$HTML_DIR")"
+                au_write_template_state "$id" "$_tpl_version" "$_tpl_checksum"
+            fi
             [ "${RANDOMIZE_TEMPLATE:-true}" = true ] && randomize_template "$HTML_DIR"
             setup_file_permissions
             return 0
@@ -5065,16 +5109,46 @@ show_template_options() {
         return 1
     fi
 
+    # Short, non-technical one-line blurbs shown under each template's name
+    # in THIS MENU ONLY - purely cosmetic, keyed by manifest id. Deliberately
+    # separate from manifest.json's own "description" field (which stays
+    # long/technical for other consumers, e.g. docs) so this listing never
+    # wraps mid-sentence in an 80-column terminal. An id with no entry here
+    # (a future template added to the manifest before this map is updated)
+    # falls back to a truncated copy of its real manifest description, so
+    # the menu degrades gracefully instead of breaking.
+    local -A _tpl_short_desc=(
+        [space-frontier]="Космическая браузерная игра"
+        [blockworld]="Воксельная песочница"
+        [chess-arena]="Шахматы"
+        [checkers-arena]="Русские шашки"
+        [slither-arena]="Аркада со змеёй"
+        [neon-racing]="Неоновые гонки"
+        [tower-defense]="Стратегия с защитой башен"
+    )
+
     echo -e "${WHITE}Шаблоны из каталога ($TEMPLATES_REPO):${NC}"
-    local tpl_id tpl_name tpl_desc display_num
+    echo
+    local tpl_id tpl_name tpl_desc display_num short_name short_desc
     while IFS=$'\t' read -r tpl_id tpl_name tpl_desc; do
         [ -n "$tpl_id" ] || continue
         _TEMPLATES_DISPLAY_IDS+=("$tpl_id")
         display_num="${#_TEMPLATES_DISPLAY_IDS[@]}"
-        printf "   ${WHITE}%-22s${NC} ${CYAN}%s${NC} ${GRAY}- %s${NC}\n" "${display_num})" "$tpl_name" "$tpl_desc"
-    done <<< "$manifest_rows"
 
-    echo
+        # manifest.json's tpl_name carries a generic " - Браузерная игра"
+        # suffix on every entry (display-only trim - the manifest field
+        # itself is never touched).
+        short_name="${tpl_name%% - *}"
+
+        short_desc="${_tpl_short_desc[$tpl_id]:-}"
+        if [ -z "$short_desc" ]; then
+            short_desc="$tpl_desc"
+            [ "${#short_desc}" -gt 50 ] && short_desc="${short_desc:0:47}..."
+        fi
+
+        printf "   ${WHITE}%s)${NC} ${CYAN}%s${NC}\n" "$display_num" "$short_name"
+        printf "      ${GRAY}%s${NC}\n\n" "$short_desc"
+    done <<< "$manifest_rows"
     echo -e "   ${WHITE}v)${NC} ${GRAY}📄 View Current Template${NC}"
     echo -e "   ${WHITE}k)${NC} ${GRAY}📝 Keep Current Template${NC}"
     echo -e "   ${WHITE}r)${NC} ${GRAY}🎲 Random Template${NC}"
@@ -6392,6 +6466,7 @@ check_for_updates() {
 _UPDATE_REQUIRED_INSTALLER_FILES=(
     "lib/template_loader.sh:tpl_init"
     "lib/caddy_generator.sh:caddy_render_caddyfile"
+    "lib/auto_update.sh:auto_update_run"
 )
 
 # _update_verify_installer_dir <dir> — 0 only if every required lib file
@@ -6708,6 +6783,60 @@ update_command() {
     check_running_as_root
     report_nginx_version
     check_for_updates
+}
+
+# ============================================================
+# Periodic auto-update (systemd timer) — this is the ENTRY POINT the
+# systemd service's ExecStart calls (`selfsteal auto-update`), and also
+# reachable manually (e.g. to test it) via the same subcommand. It never
+# prompts — safe to run completely unattended.
+# ============================================================
+auto_update_command() {
+    if [ "$AUTO_UPDATE_AVAILABLE" != true ]; then
+        log_error "installer/lib/auto_update.sh недоступен или несовместим — автообновление невозможно. Запустите '$APP_NAME update' для синхронизации installer/."
+        return 1
+    fi
+    auto_update_run
+}
+
+# Interactive menu: status/log, enable/disable the timer, change the
+# interval. Reachable from main_menu (requirement 2.5 — "предусмотреть
+# просмотр последнего результата и журнала через существующее меню").
+auto_update_menu() {
+    if [ "$AUTO_UPDATE_AVAILABLE" != true ]; then
+        clear
+        log_error "installer/lib/auto_update.sh недоступен или несовместим с этой версией $APP_NAME."
+        echo -e "${GRAY}Запустите '$APP_NAME update' для синхронизации installer/, затем попробуйте снова.${NC}"
+        return 1
+    fi
+
+    while true; do
+        clear
+        auto_update_print_status
+        echo
+        echo -e "${WHITE}1)${NC} ${GRAY}Enable auto-update (systemd timer)${NC}"
+        echo -e "${WHITE}2)${NC} ${GRAY}Disable auto-update${NC}"
+        echo -e "${WHITE}3)${NC} ${GRAY}Change check interval (hours)${NC}"
+        echo -e "${WHITE}4)${NC} ${GRAY}Run a check now${NC}"
+        echo -e "${GRAY}0)${NC} ${GRAY}Back${NC}"
+        echo
+        read -p "$(echo -e "${WHITE}Select option [0-4]:${NC} ")" au_choice
+        case "$au_choice" in
+            1) check_running_as_root; auto_update_enable_timer; read -p "Press Enter to continue..." ;;
+            2) check_running_as_root; auto_update_disable_timer; read -p "Press Enter to continue..." ;;
+            3)
+                read -p "Interval in hours [current: $(au_get_interval_hours)]: " -r au_hours
+                if [ -n "$au_hours" ]; then
+                    check_running_as_root
+                    auto_update_reconfigure_interval "$au_hours" || true
+                fi
+                read -p "Press Enter to continue..."
+                ;;
+            4) check_running_as_root; auto_update_run || true; read -p "Press Enter to continue..." ;;
+            0) return 0 ;;
+            *) echo -e "${RED}❌ Invalid option!${NC}"; sleep 1 ;;
+        esac
+    done
 }
 
 # Guide and instructions command
@@ -7059,6 +7188,7 @@ main_menu() {
         echo -e "${WHITE}🗑️  Maintenance:${NC}"
         echo -e "   ${WHITE}13)${NC} 🗑️  Uninstall $server_name"
         echo -e "   ${WHITE}14)${NC} 🔄 Check for updates"
+        echo -e "   ${WHITE}15)${NC} ⏱️  Auto-update settings & log"
         echo
         echo -e "   ${GRAY}0)${NC} ⬅️  Exit"
         echo
@@ -7081,7 +7211,7 @@ main_menu() {
                 ;;
         esac
 
-        read -p "$(echo -e "${WHITE}Select option [0-14]:${NC} ")" choice
+        read -p "$(echo -e "${WHITE}Select option [0-15]:${NC} ")" choice
 
         case "$choice" in
             1) install_command; read -p "Press Enter to continue..." ;;
@@ -7103,6 +7233,7 @@ main_menu() {
                 ;;
             13) uninstall_command; read -p "Press Enter to continue..." ;;
             14) update_command; read -p "Press Enter to continue..." ;;
+            15) auto_update_menu ;;
             0) clear; exit 0 ;;
             *) 
                 echo -e "${RED}❌ Invalid option!${NC}"
@@ -7137,6 +7268,8 @@ case "$COMMAND" in
     menu) main_menu ;;
     update) update_command ;;
     check-update) update_command ;;
+    auto-update) auto_update_command ;;
+    auto-update-menu) auto_update_menu ;;
     help) show_help ;;
     --version|-v) echo "Selfsteal Management Script v$SCRIPT_VERSION" ;;
     --help|-h) show_help ;;
