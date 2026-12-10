@@ -163,7 +163,12 @@ e2e_out=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
 
 # Expected file count per template id, driven by an array so a 5th template
 # later only needs one new entry here, not a new or-chain everywhere below.
-declare -A EXPECTED_FILE_COUNT=([space-frontier]=3 [blockworld]=2 [chess-arena]=1 [checkers-arena]=1 [slither-arena]=1 [neon-racing]=1 [tower-defense]=1)
+# Each from-scratch template (chess-arena et al.) now ships 6 files: its
+# index.html plus 5 branding assets (favicon.svg, favicon-32.png,
+# favicon.ico, apple-touch-icon.png, og-image.png) added for the favicon/SEO
+# audit. blockworld adds THIRD_PARTY.md on top of that (7); space-frontier's
+# own 2 build assets (JS+CSS) on top of that (8).
+declare -A EXPECTED_FILE_COUNT=([space-frontier]=8 [blockworld]=7 [chess-arena]=6 [checkers-arena]=6 [slither-arena]=6 [neon-racing]=6 [tower-defense]=6)
 _is_known_template_id(){ local id="$1"; [ -n "${EXPECTED_FILE_COUNT[$id]+set}" ]; }
 
 e2e_selected="$(grep -o 'SELECTED_ID=.*' <<< "$e2e_out" | head -1 | cut -d= -f2)"
@@ -172,9 +177,9 @@ assert_success "the first-install random pick is a real manifest id (space-front
 assert_contains "$e2e_out" "DOWNLOAD_EXIT=0" "download_selected_template succeeds for the picked template"
 
 file_count="$(find "$HTML_DIR_TEST" -type f | wc -l | tr -d ' ')"
-expected_file_count="${EXPECTED_FILE_COUNT[$e2e_selected]:-3}"
+expected_file_count="${EXPECTED_FILE_COUNT[$e2e_selected]:-6}"
 assert_eq "$file_count" "$expected_file_count" \
-    "the right number of files was installed for whichever template was picked (space-frontier: index.html + 2 assets; blockworld: index.html + THIRD_PARTY.md; chess-arena/checkers-arena: index.html only) — no 'mkdir: No such file or directory' partial failure"
+    "the right number of files was installed for whichever template was picked (space-frontier: 8 files incl. build assets; blockworld: 7 incl. THIRD_PARTY.md; chess-arena/checkers-arena/slither-arena/neon-racing/tower-defense: 6, index.html + favicon/OG branding assets) — no 'mkdir: No such file or directory' partial failure"
 assert_file_exists "$HTML_DIR_TEST/index.html" "index.html landed in HTML_DIR"
 assert_not_contains "$(cat "$HTML_DIR_TEST/index.html" 2>/dev/null)" "Service Ready" \
     "no fallback/placeholder page (create_fallback_html's marker text) was installed in place of the real template"
@@ -307,8 +312,8 @@ assert_not_contains "$r_menu_out" "Встроенные шаблоны" "the men
 assert_contains "$r_menu_out" "LEGACY_DOWNLOAD_CALLED=false" \
     "picking 'r' (Random Template) from the real interactive menu never calls the legacy download_template()"
 r_menu_file_count="$(find "$TMPL_HTML_DIR" -type f 2>/dev/null | wc -l | tr -d ' ')"
-assert_success "'r' installed a real template's full file set through the actual menu, not a placeholder (1 file for chess-arena/checkers-arena/slither-arena/neon-racing/tower-defense, 2 for blockworld, 3 for space-frontier)" \
-    bash -c '[ "$1" = "1" ] || [ "$1" = "2" ] || [ "$1" = "3" ]' _ "$r_menu_file_count"
+assert_success "'r' installed a real template's full file set through the actual menu, not a placeholder (6 files for chess-arena/checkers-arena/slither-arena/neon-racing/tower-defense, 7 for blockworld, 8 for space-frontier)" \
+    bash -c '[ "$1" = "6" ] || [ "$1" = "7" ] || [ "$1" = "8" ]' _ "$r_menu_file_count"
 assert_file_exists "$TMPL_HTML_DIR/index.html" "index.html landed via the real 'r' menu flow"
 
 suite "Scenario: template_command's interactive menu — typing '1' selects and installs SPACE FRONTIER (display numbering)"
@@ -347,8 +352,8 @@ assert_not_contains "$num_menu_out" "space-frontier)" \
 assert_contains "$num_menu_out" "LEGACY_DOWNLOAD_CALLED=false" \
     "typing '1' never reaches the legacy download_template()"
 num_menu_file_count="$(find "$TMPL_HTML_DIR_NUM" -type f 2>/dev/null | wc -l | tr -d ' ')"
-assert_eq "$num_menu_file_count" "3" \
-    "typing '1' installed the real space-frontier build (3 files) via its display number"
+assert_eq "$num_menu_file_count" "8" \
+    "typing '1' installed the real space-frontier build (8 files) via its display number"
 assert_file_exists "$TMPL_HTML_DIR_NUM/index.html" "index.html landed via the real '1' menu flow"
 
 suite "Scenario: template_command's interactive menu — typing '2' selects and installs BLOCKWORLD (display numbering)"
@@ -387,8 +392,8 @@ assert_not_contains "$num_menu_out2" "blockworld)" \
 assert_contains "$num_menu_out2" "LEGACY_DOWNLOAD_CALLED=false" \
     "typing '2' never reaches the legacy download_template()"
 num_menu_file_count2="$(find "$TMPL_HTML_DIR_NUM2" -type f 2>/dev/null | wc -l | tr -d ' ')"
-assert_eq "$num_menu_file_count2" "2" \
-    "typing '2' installed the real blockworld build (index.html + THIRD_PARTY.md) via its display number"
+assert_eq "$num_menu_file_count2" "7" \
+    "typing '2' installed the real blockworld build (7 files, incl. THIRD_PARTY.md) via its display number"
 assert_file_exists "$TMPL_HTML_DIR_NUM2/index.html" "index.html landed via the real '2' menu flow"
 assert_file_exists "$TMPL_HTML_DIR_NUM2/THIRD_PARTY.md" "THIRD_PARTY.md landed via the real '2' menu flow (attribution preserved)"
 
@@ -428,8 +433,8 @@ assert_not_contains "$num_menu_out3" "chess-arena)" \
 assert_contains "$num_menu_out3" "LEGACY_DOWNLOAD_CALLED=false" \
     "typing '3' never reaches the legacy download_template()"
 num_menu_file_count3="$(find "$TMPL_HTML_DIR_NUM3" -type f 2>/dev/null | wc -l | tr -d ' ')"
-assert_eq "$num_menu_file_count3" "1" \
-    "typing '3' installed the real chess-arena build (single self-contained index.html) via its display number"
+assert_eq "$num_menu_file_count3" "6" \
+    "typing '3' installed the real chess-arena build (index.html + favicon/OG branding assets) via its display number"
 assert_file_exists "$TMPL_HTML_DIR_NUM3/index.html" "index.html landed via the real '3' menu flow"
 
 suite "Scenario: template_command's interactive menu — typing '4' selects and installs CHECKERS ARENA (display numbering)"
@@ -468,8 +473,8 @@ assert_not_contains "$num_menu_out4" "checkers-arena)" \
 assert_contains "$num_menu_out4" "LEGACY_DOWNLOAD_CALLED=false" \
     "typing '4' never reaches the legacy download_template()"
 num_menu_file_count4="$(find "$TMPL_HTML_DIR_NUM4" -type f 2>/dev/null | wc -l | tr -d ' ')"
-assert_eq "$num_menu_file_count4" "1" \
-    "typing '4' installed the real checkers-arena build (single self-contained index.html) via its display number"
+assert_eq "$num_menu_file_count4" "6" \
+    "typing '4' installed the real checkers-arena build (index.html + favicon/OG branding assets) via its display number"
 assert_file_exists "$TMPL_HTML_DIR_NUM4/index.html" "index.html landed via the real '4' menu flow"
 
 suite "Scenario: template_command's interactive menu — typing '5' selects and installs SLITHER ARENA (display numbering)"
@@ -508,8 +513,8 @@ assert_not_contains "$num_menu_out5" "slither-arena)" \
 assert_contains "$num_menu_out5" "LEGACY_DOWNLOAD_CALLED=false" \
     "typing '5' never reaches the legacy download_template()"
 num_menu_file_count5="$(find "$TMPL_HTML_DIR_NUM5" -type f 2>/dev/null | wc -l | tr -d ' ')"
-assert_eq "$num_menu_file_count5" "1" \
-    "typing '5' installed the real slither-arena build (single self-contained index.html) via its display number"
+assert_eq "$num_menu_file_count5" "6" \
+    "typing '5' installed the real slither-arena build (index.html + favicon/OG branding assets) via its display number"
 assert_file_exists "$TMPL_HTML_DIR_NUM5/index.html" "index.html landed via the real '5' menu flow"
 
 suite "Scenario: template_command's interactive menu — typing '6' selects and installs NEON RACING (display numbering)"
@@ -548,8 +553,8 @@ assert_not_contains "$num_menu_out6" "neon-racing)" \
 assert_contains "$num_menu_out6" "LEGACY_DOWNLOAD_CALLED=false" \
     "typing '6' never reaches the legacy download_template()"
 num_menu_file_count6="$(find "$TMPL_HTML_DIR_NUM6" -type f 2>/dev/null | wc -l | tr -d ' ')"
-assert_eq "$num_menu_file_count6" "1" \
-    "typing '6' installed the real neon-racing build (single self-contained index.html) via its display number"
+assert_eq "$num_menu_file_count6" "6" \
+    "typing '6' installed the real neon-racing build (index.html + favicon/OG branding assets) via its display number"
 assert_file_exists "$TMPL_HTML_DIR_NUM6/index.html" "index.html landed via the real '6' menu flow"
 
 suite "Scenario: template_command's interactive menu — typing '7' selects and installs TOWER DEFENSE (display numbering)"
@@ -588,8 +593,8 @@ assert_not_contains "$num_menu_out7" "tower-defense)" \
 assert_contains "$num_menu_out7" "LEGACY_DOWNLOAD_CALLED=false" \
     "typing '7' never reaches the legacy download_template()"
 num_menu_file_count7="$(find "$TMPL_HTML_DIR_NUM7" -type f 2>/dev/null | wc -l | tr -d ' ')"
-assert_eq "$num_menu_file_count7" "1" \
-    "typing '7' installed the real tower-defense build (single self-contained index.html) via its display number"
+assert_eq "$num_menu_file_count7" "6" \
+    "typing '7' installed the real tower-defense build (index.html + favicon/OG branding assets) via its display number"
 assert_file_exists "$TMPL_HTML_DIR_NUM7/index.html" "index.html landed via the real '7' menu flow"
 
 suite "Scenario: template_command's interactive menu — a display number beyond the current manifest (e.g. '8', with 7 templates listed) is an invalid choice, not a legacy id (requirement #2)"

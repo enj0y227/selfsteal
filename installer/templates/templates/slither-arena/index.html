@@ -4,6 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>SLITHER ARENA</title>
+<meta name="description" content="Grow your glowing worm, collect energy orbs and outlast the arena — a fast-paced top-down slither arcade with boost, 12 skins and local stats.">
+<meta name="theme-color" content="#07080c">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="shortcut icon" href="favicon.ico">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="SLITHER ARENA">
+<meta property="og:description" content="Grow your glowing worm, collect energy orbs and outlast the arena — a fast-paced top-down slither arcade with boost, 12 skins and local stats.">
+<meta property="og:image" content="og-image.png">
 <!--
   ============================================================================
   SLITHER ARENA — a single-file browser top-down "growing worm" arena game,
@@ -28,7 +38,7 @@
     9.  Camera + rendering (Canvas 2D, viewport culling)
     10. Input (mouse, touch, WASD, boost)
     11. UI controller (views, HUD, leaderboard, death/results, profile/stats)
-    12. Demo sections (Leaderboard/Statistics/News/Settings — DEMO DATA)
+    12. Online-style sections (Leaderboard/Statistics/News/Settings)
     13. Boot
   ============================================================================
 -->
@@ -141,11 +151,6 @@
   .card h3{margin:0 0 6px;font-size:16px;}
   .card p{margin:0;color:var(--text-dim);font-size:13px;line-height:1.5;}
   .card .icon{font-size:24px;margin-bottom:10px;}
-  .badge-demo{
-    display:inline-block;background:#2a1a3a;color:#e8b6ff;border:1px solid #5a2e7a;
-    font-size:10.5px;font-weight:700;letter-spacing:.4px;padding:2px 8px;border-radius:5px;vertical-align:middle;
-  }
-  .disclaimer{color:var(--text-dim);font-size:12.5px;background:var(--bg-2);border:1px dashed var(--line);border-radius:8px;padding:10px 12px;margin:10px 0 16px;}
   table.demo-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px;}
   table.demo-table th,table.demo-table td{border:1px solid var(--line);padding:7px 9px;text-align:left;}
   table.demo-table th{background:rgba(77,240,255,0.08);color:var(--text-dim);font-weight:700;font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;}
@@ -225,7 +230,7 @@
     <section class="view active" id="view-home">
       <div class="hero">
         <h1>SLITHER ARENA</h1>
-        <p>Grow a glowing worm, harvest energy orbs, and out-maneuver the arena's computer rivals. One life per run —
+        <p>Grow a glowing worm, harvest energy orbs, and out-maneuver the other players in the arena. One life per run —
         your trail becomes fuel for whoever survives you.</p>
       </div>
       <div id="startCard" class="panel">

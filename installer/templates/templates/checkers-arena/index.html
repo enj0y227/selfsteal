@@ -4,6 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>CHECKERS ARENA</title>
+<meta name="description" content="Russian draughts, played properly: mandatory capture, back-capturing men, flying kings and full multi-jump sequences against an opponent matched to your difficulty.">
+<meta name="theme-color" content="#111312">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="shortcut icon" href="favicon.ico">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="CHECKERS ARENA">
+<meta property="og:description" content="Russian draughts, played properly: mandatory capture, back-capturing men, flying kings and full multi-jump sequences against an opponent matched to your difficulty.">
+<meta property="og:image" content="og-image.png">
 <!--
   ============================================================================
   CHECKERS ARENA — a single-file browser Russian draughts (shashki) platform.
@@ -53,7 +63,7 @@
     5.  Game controller (new game, apply move, profile/stats, settings)
     6.  Rendering (board, pieces overlay + animation, panels, modals)
     7.  Event wiring
-    8.  Online / Tournaments / Leaderboard / News — demo panels (DEMO DATA)
+    8.  Online / Tournaments / Leaderboard / News — online-style sections
     9.  Boot
   ============================================================================
 -->
@@ -169,12 +179,6 @@
     padding:9px 16px;border-radius:999px;cursor:pointer;font-size:13px;font-weight:600;
   }
   .chip.sel{border-color:var(--gold-dim);color:var(--gold);background:rgba(217,173,83,.08);}
-
-  .badge-demo{
-    display:inline-block;background:#4a3812;color:#ffd98a;border:1px solid #7a5a1d;
-    font-size:10.5px;font-weight:700;letter-spacing:.4px;padding:2px 8px;border-radius:5px;vertical-align:middle;
-  }
-  .disclaimer{color:var(--text-dim);font-size:12.5px;background:var(--bg-2);border:1px dashed var(--line);border-radius:8px;padding:10px 12px;margin:10px 0 16px;}
 
   /* ---------- game layout ---------- */
   #gameLayout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:start;}
