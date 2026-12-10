@@ -5125,6 +5125,8 @@ show_template_options() {
         [slither-arena]="Аркада со змеёй"
         [neon-racing]="Неоновые гонки"
         [tower-defense]="Стратегия с защитой башен"
+        [storywave]="Сервис аудиокниг"
+        [moment]="Свадебная фотостудия"
     )
 
     echo -e "${WHITE}Шаблоны из каталога ($TEMPLATES_REPO):${NC}"

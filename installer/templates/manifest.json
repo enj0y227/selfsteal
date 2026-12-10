@@ -65,6 +65,14 @@
       "path": "installer/templates/templates/storywave",
       "version": "1.0.0",
       "enabled": true
+    },
+    {
+      "id": "moment",
+      "name": "📷 МОМЕНТ - Фотостудия",
+      "description": "Страница доступа фотостудии «Момент»: фамилия молодожёнов и код доступа, премиальный минимализм (молочный/кремовый/бежевый/графитовый), без реальной авторизации (single-file, без сторонних библиотек)",
+      "path": "installer/templates/templates/moment",
+      "version": "1.0.0",
+      "enabled": true
     }
   ]
 }

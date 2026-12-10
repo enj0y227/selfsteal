@@ -30,13 +30,13 @@ fi
 assert_success "manifest.json is valid JSON" jq empty "$MANIFEST"
 
 template_count=$(jq '.templates | length' "$MANIFEST")
-assert_eq "$template_count" "8" "manifest lists exactly 8 templates"
+assert_eq "$template_count" "9" "manifest lists exactly 9 templates"
 
 # Expected order is load-bearing (requirement: space-frontier #1, blockworld
 # #2, chess-arena #3, checkers-arena #4, slither-arena #5, neon-racing #6,
 # tower-defense #7) - driven by an array so adding an 8th template later only
 # touches this one line, not N near-duplicate blocks.
-expected_ids=(space-frontier blockworld chess-arena checkers-arena slither-arena neon-racing tower-defense storywave)
+expected_ids=(space-frontier blockworld chess-arena checkers-arena slither-arena neon-racing tower-defense storywave moment)
 declare -A tpl_path
 for i in "${!expected_ids[@]}"; do
     id_at_index=$(jq -r ".templates[$i].id" "$MANIFEST")

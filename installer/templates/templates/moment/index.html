@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>МОМЕНТ — Доступ к вашим фотографиям</title>
+  <meta name="description" content="Фотостудия «Момент» — свадебная фотография. Введите фамилию молодожёнов и код доступа, переданные фотографом, чтобы получить доступ к вашим фотографиям.">
+  <meta name="theme-color" content="#f3ece0">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="МОМЕНТ">
+  <meta property="og:title" content="МОМЕНТ — Ваши фотографии ждут вас">
+  <meta property="og:description" content="Свадебная фотография. Введите данные, которые вам передал фотограф, чтобы продолжить.">
+  <meta property="og:image" content="assets/og-cover.svg">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="МОМЕНТ">
+  <meta name="twitter:description" content="Свадебная фотография — доступ к вашим фотографиям.">
+
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <div class="frame" aria-hidden="true"></div>
+
+  <main class="page">
+    <div class="card">
+      <div class="brand">
+        <svg class="brand__mark" viewBox="0 0 64 64" width="40" height="40">
+          <circle cx="32" cy="32" r="21" fill="none" stroke="currentColor" stroke-width="1.5"/>
+          <text x="32" y="41" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="28" fill="currentColor">M</text>
+        </svg>
+        <div class="brand__text">
+          <span class="brand__name">МОМЕНТ</span>
+          <span class="brand__tagline">Свадебная фотография</span>
+        </div>
+      </div>
+
+      <div class="rule" aria-hidden="true"></div>
+
+      <h1 class="title">Ваши фотографии ждут вас</h1>
+      <p class="lead">Введите данные, которые вам передал фотограф, чтобы продолжить.</p>
+
+      <form class="access-form" id="access-form" novalidate>
+        <label class="field">
+          <span class="field__label">Фамилия молодожёнов</span>
+          <input class="field__input" type="text" name="surname" autocomplete="off" placeholder="Например, Ивановы">
+          <span class="field__error" data-error="surname"></span>
+        </label>
+
+        <label class="field">
+          <span class="field__label">Код доступа</span>
+          <input class="field__input field__input--code" type="password" name="code" autocomplete="off" placeholder="Код из приглашения">
+          <span class="field__error" data-error="code"></span>
+        </label>
+
+        <span class="field__error field__error--form" data-error="form"></span>
+
+        <button type="submit" class="btn">
+          <span class="btn__label">Продолжить</span>
+          <span class="btn__spinner" hidden></span>
+        </button>
+      </form>
+
+      <p class="help">Возникли вопросы? Свяжитесь с вашим фотографом.</p>
+    </div>
+
+    <footer class="footer">Фотостудия «Момент»</footer>
+  </main>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>

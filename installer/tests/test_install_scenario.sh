@@ -168,7 +168,7 @@ e2e_out=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
 # favicon.ico, apple-touch-icon.png, og-image.png) added for the favicon/SEO
 # audit. blockworld adds THIRD_PARTY.md on top of that (7); space-frontier's
 # own 2 build assets (JS+CSS) on top of that (8).
-declare -A EXPECTED_FILE_COUNT=([space-frontier]=8 [blockworld]=7 [chess-arena]=6 [checkers-arena]=6 [slither-arena]=6 [neon-racing]=6 [tower-defense]=6 [storywave]=5)
+declare -A EXPECTED_FILE_COUNT=([space-frontier]=8 [blockworld]=7 [chess-arena]=6 [checkers-arena]=6 [slither-arena]=6 [neon-racing]=6 [tower-defense]=6 [storywave]=5 [moment]=5)
 _is_known_template_id(){ local id="$1"; [ -n "${EXPECTED_FILE_COUNT[$id]+set}" ]; }
 
 e2e_selected="$(grep -o 'SELECTED_ID=.*' <<< "$e2e_out" | head -1 | cut -d= -f2)"
@@ -597,7 +597,7 @@ assert_eq "$num_menu_file_count7" "6" \
     "typing '7' installed the real tower-defense build (index.html + favicon/OG branding assets) via its display number"
 assert_file_exists "$TMPL_HTML_DIR_NUM7/index.html" "index.html landed via the real '7' menu flow"
 
-suite "Scenario: template_command's interactive menu — a display number beyond the current manifest (e.g. '9', with 8 templates listed) is an invalid choice, not a legacy id (requirement #2)"
+suite "Scenario: template_command's interactive menu — a display number beyond the current manifest (e.g. '10', with 9 templates listed) is an invalid choice, not a legacy id (requirement #2)"
 TMPL_APP_DIR2="$WORK_ROOT/app-tmpl-legacy"
 TMPL_HTML_DIR2="$TMPL_APP_DIR2/html"
 mkdir -p "$TMPL_HTML_DIR2"
@@ -622,11 +622,11 @@ legacy_menu_out=$(env UPDATE_URL="$REPO_SCRIPT_URL" \
     WEB_SERVER="caddy"
     LEGACY_DOWNLOAD_CALLED=false
     download_template() { LEGACY_DOWNLOAD_CALLED=true; return 1; }
-    printf "9\n0\n" | template_command
+    printf "10\n0\n" | template_command
     echo "LEGACY_DOWNLOAD_CALLED=$LEGACY_DOWNLOAD_CALLED"
 ' 2>&1)
 assert_contains "$legacy_menu_out" "Invalid option" \
-    "typing '9' (one past the 8 real manifest entries) at the real menu prompt is an invalid option, not a template choice"
+    "typing '10' (one past the 9 real manifest entries) at the real menu prompt is an invalid option, not a template choice"
 assert_contains "$legacy_menu_out" "LEGACY_DOWNLOAD_CALLED=false" \
     "...and it never reaches download_template() either"
 legacy_menu_file_count="$(find "$TMPL_HTML_DIR2" -type f 2>/dev/null | wc -l | tr -d ' ')"
