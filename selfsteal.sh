@@ -85,7 +85,6 @@ MANUAL_SSL_KEY=""
 # Web Server Selection (caddy or nginx)
 WEB_SERVER="caddy"
 WEB_SERVER_EXPLICIT=false
-WEB_SERVER_CONFIG_FILE=""
 
 # HTTP/3 (QUIC) for Caddy — DISABLED by default.
 # Reality forwards TCP only; advertising/serving QUIC on a TCP-only dest
@@ -2198,14 +2197,12 @@ init_web_server_config() {
             VOLUME_PREFIX="nginx"
             APP_DIR="/opt/nginx-selfsteal"
             HTML_DIR="/opt/nginx-selfsteal/html"
-            WEB_SERVER_CONFIG_FILE="nginx.conf"
             ;;
         caddy|*)
             CONTAINER_NAME="caddy-selfsteal"
             VOLUME_PREFIX="caddy"
             APP_DIR="/opt/caddy"
             HTML_DIR="/opt/caddy/html"
-            WEB_SERVER_CONFIG_FILE="Caddyfile"
             ;;
     esac
 }
@@ -2419,7 +2416,6 @@ validate_domain_dns() {
     
     if [ -z "$a_records" ]; then
         echo -e "${RED}   ❌ No A record found${NC}"
-        local dns_status="failed"
     else
         echo -e "${GREEN}   ✅ A record found:${NC}"
         while IFS= read -r ip; do
@@ -3988,7 +3984,6 @@ install_command() {
     fi
 
     # List of available templates
-    local templates=("1" "2" "3" "4" "5" "6" "7" "8" "9" "10" "11")
     local template_names=("10gag" "Converter" "Convertit" "Downloader" "FileCloud" "Games-site" "ModManager" "SpeedTest" "YouTube" "503 Error v1" "503 Error v2")
 
     local selected_template=""
@@ -4697,68 +4692,6 @@ show_download_summary() {
     
     echo
     echo -e "${GREEN}✅ Template downloaded successfully${NC}"
-}
-
-# Fallback функция для создания базового HTML если скачивание не удалось
-create_fallback_html() {
-    local template_name="$1"
-    
-    cat > "index.html" << EOF
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>$template_name</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: white;
-        }
-        .container {
-            text-align: center;
-            max-width: 600px;
-            padding: 2rem;
-        }
-        h1 {
-            font-size: 3rem;
-            margin-bottom: 1rem;
-            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
-        }
-        p {
-            font-size: 1.2rem;
-            opacity: 0.9;
-            margin-bottom: 2rem;
-        }
-        .status {
-            background: rgba(255,255,255,0.1);
-            padding: 1rem 2rem;
-            border-radius: 10px;
-            backdrop-filter: blur(10px);
-        }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <h1>🚀 Service Ready</h1>
-        <p>$template_name template is now active</p>
-        <div class="status">
-            <p>✅ System Online</p>
-        </div>
-    </div>
-</body>
-</html>
-EOF
 }
 
 # Create default HTML content for initial installation
@@ -5883,16 +5816,14 @@ renew_ssl_command() {
             # Setup iptables redirect before renewal
             setup_acme_port_redirect "$acme_tls_port"
             
-            local renew_ok=false
             if "$ACME_HOME/acme.sh" --renew -d "$domain" --force 2>&1; then
                 # Re-install certificate
                 "$ACME_HOME/acme.sh" --install-cert -d "$domain" \
                     --key-file "$APP_DIR/ssl/private.key" \
                     --fullchain-file "$APP_DIR/ssl/fullchain.crt" \
                     --reloadcmd "docker exec $CONTAINER_NAME nginx -s reload 2>/dev/null || true" 2>&1
-                
+
                 log_success "Certificate renewed successfully"
-                renew_ok=true
             else
                 log_warning "Renewal encountered issues (may not be due for renewal yet)"
             fi
