@@ -6,6 +6,6 @@
   <text x="230" y="190" font-family="Georgia, 'Times New Roman', serif" font-size="34" letter-spacing="6" fill="#2e2c2a">МОМЕНТ</text>
   <text x="230" y="222" font-family="'Segoe UI', Arial, sans-serif" font-size="16" letter-spacing="2" fill="#8a8277">СВАДЕБНАЯ ФОТОГРАФИЯ</text>
   <line x1="150" y1="280" x2="1050" y2="280" stroke="#c9b896" stroke-width="1"/>
-  <text x="150" y="360" font-family="Georgia, 'Times New Roman', serif" font-size="48" fill="#2e2c2a">Ваши фотографии</text>
-  <text x="150" y="418" font-family="Georgia, 'Times New Roman', serif" font-size="48" fill="#2e2c2a">ждут вас</text>
+  <text x="150" y="360" font-family="Georgia, 'Times New Roman', serif" font-size="44" fill="#2e2c2a">Свадебная фотография</text>
+  <text x="150" y="418" font-family="Georgia, 'Times New Roman', serif" font-size="44" fill="#2e2c2a">для вашего особого дня</text>
 </svg>
