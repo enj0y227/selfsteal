@@ -8,7 +8,7 @@
 # ╚════════════════════════════════════════════════════════════════╝
 # VERSION=2.11.3
 
-SCRIPT_VERSION="2.12.1"
+SCRIPT_VERSION="2.12.2"
 
 # Handle @ prefix for consistency with other scripts
 if [ $# -gt 0 ] && [ "$1" = "@" ]; then
@@ -4401,8 +4401,8 @@ randomize_template() {
         -o -iname '.gitignore' -o -iname '.gitattributes' \) -delete 2>/dev/null || true
 
     # --- 2. per-install identity ----------------------------------------
-    local adjs=(Swift Bright Lumen Nimbus Vivid Prime Atlas Pulse Nova Quartz Onyx Vertex Cobalt Ember Drift Solace Zephyr Apex Halcyon Meridian Aero Cedar Indigo Mistral)
-    local nouns=(Cloud Vault Hub Forge Works Studio Labs Stream Desk Space Grid Port Wave Loop Stack Nest Spark Core Pixel Harbor Bay Field Crest Point)
+    local adjs=(Swift Bright Lumen Nimbus Vivid Prime Atlas Pulse Nova Quartz Onyx Vertex Cobalt Ember Drift Solace Zephyr Apex Halcyon Meridian Aero Cedar Indigo Mistral Lucid Amber Silver Crimson Azure Verdant Opal Rapid Keen Coral Ivory Granite)
+    local nouns=(Cloud Vault Hub Forge Works Studio Labs Stream Desk Space Grid Port Wave Loop Stack Nest Spark Core Pixel Harbor Bay Field Crest Point Ridge Drive Reach Anchor Haven Dock Yard Mill Path Gate)
     local brand; brand="$(_rt_pick "${adjs[@]}") $(_rt_pick "${nouns[@]}")"
     local short="${brand%% *}"
     local tails=("$brand" "$brand — $(_rt_pick Home Dashboard Portal Online Service Cloud Center Access)" "$short · $(_rt_pick Files Media Tools Hub Suite)")
@@ -4412,8 +4412,19 @@ randomize_template() {
 
     # per-install color rotation: shift UI hue, counter-rotate media so photos
     # stay correct. One injected <style> recolors any template, SPA or static.
-    local deg=$(( (RANDOM % 300) + 30 ))   # 30..329 degrees
-    local sat=$(( (RANDOM % 30) + 90 ))    # 90..119 percent
+    # Kept deliberately subtle: a wide hue-rotate (anything near the 90..270
+    # "opposite hue" band) flips a cream/beige template into magenta/purple,
+    # which is a visibly broken install, not a useful fingerprint variation.
+    # Two narrow bands either side of 0° give a real per-install shift
+    # without ever crossing into a complementary (clashing) hue, and
+    # saturate stays close to 100% so neutral grays don't pick up a tint.
+    local deg
+    if (( RANDOM % 2 == 0 )); then
+        deg=$(( (RANDOM % 20) + 8 ))            # +8..+27 degrees
+    else
+        deg=$(( 360 - ((RANDOM % 20) + 8) ))    # -8..-27 degrees
+    fi
+    local sat=$(( (RANDOM % 10) + 96 ))    # 96..105 percent
     local cssv; cssv="$(_rt_hex 3)"
 
     # --- 3. mutate HTML files -------------------------------------------

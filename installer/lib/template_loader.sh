@@ -72,8 +72,17 @@ TEMPLATES_MANIFEST_PATH="${TEMPLATES_MANIFEST_PATH:-installer/templates/manifest
 
 # Local cache. Survives between runs; `--refresh-templates` / tpl_fetch_manifest
 # force=true bypasses it.
+#
+# TTL defaults to 0: every run re-checks GitHub for the latest manifest
+# (a manifest fetch costs one small HTTP request, so there's no real cost
+# to always revalidating). The cached copy is NOT deleted on a successful
+# refetch, though — it stays on disk purely as a fallback for
+# tpl_fetch_manifest to serve when GitHub is unreachable, so an outage
+# doesn't brick installs. Previously this defaulted to 86400 (24h), which
+# meant a manifest version bump (e.g. a template content fix) silently had
+# no effect on already-provisioned servers until the stale cache expired.
 TEMPLATES_CACHE_DIR="${TEMPLATES_CACHE_DIR:-/opt/selfsteal/cache/templates}"
-TEMPLATES_CACHE_TTL_SECONDS="${TEMPLATES_CACHE_TTL_SECONDS:-86400}"
+TEMPLATES_CACHE_TTL_SECONDS="${TEMPLATES_CACHE_TTL_SECONDS:-0}"
 
 # Network behaviour (requirement: timeouts + bounded retries on every fetch).
 TEMPLATES_CONNECT_TIMEOUT="${TEMPLATES_CONNECT_TIMEOUT:-10}"
